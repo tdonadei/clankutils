@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DEFAULT_BUSY_TIMEOUT_MS, openSqlite } from '../core/sqlite';
-import { matcher } from './search';
+import { lookupText, matcher } from './search';
 
 export class NotFound extends Error {}
 
@@ -89,8 +89,8 @@ const fields = `
 `;
 
 export function query(db: DatabaseSync, text: string, limit = -1) {
-  const needle = text.toUpperCase();
-  db.function('matches', (value) => Number(typeof value === 'string' && value.toUpperCase().includes(needle)));
+  const needle = lookupText(text);
+  db.function('matches', (value) => Number(typeof value === 'string' && lookupText(value).includes(needle)));
   const rows = db.prepare(`SELECT DISTINCT name FROM (${fields}) WHERE matches(value) ORDER BY name LIMIT ?`).all(limit);
   return rows.map((row) => show(db, String(row.name)));
 }

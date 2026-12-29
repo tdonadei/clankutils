@@ -1,3 +1,8 @@
+export function lookupText(text: string) {
+  // Canonicalize before casing and recompose any marks introduced by uppercasing.
+  return text.normalize('NFC').toUpperCase().normalize('NFC');
+}
+
 // Keep punctuation as a boundary. Only whitespace and hyphens may disappear.
 function tokens(text: string) {
   return text.match(/[\p{L}\p{M}\p{N}]+|[^\s-]/gu) ?? [];
@@ -31,11 +36,11 @@ function hasTypo(words: string[], start: number, terms: string[]) {
 }
 
 export function matcher(text: string) {
-  const needle = text.toUpperCase();
+  const needle = lookupText(text);
   const terms = tokens(needle);
   const joined = terms.join('');
   return (value: string) => {
-    const upper = value.toUpperCase();
+    const upper = lookupText(value);
     if (upper.includes(needle)) return { type: 'exact', score: 3 };
     const words = tokens(upper);
     let typo = false;

@@ -107,6 +107,22 @@ it('persists every field and finds complete matching notebooks once by literal s
   expect(run('show', name).stdout).toContain('sweater (XL)');
 });
 
+it.each([
+  ['NFC', 'Jos\u00e9', 'Jose\u0301'],
+  ['NFD', 'Jose\u0301', 'Jos\u00e9'],
+])('matches equivalent Unicode in queries while preserving the stored %s name', (_, name, other) => {
+  json('person', 'add', name);
+  expect.soft(json('query', other)).toEqual({ people: [{ ...empty, name }] });
+  expect.soft(json('query', other, '--fuzzy')).toEqual({
+    people: [{ name, field: 'name', value: name, type: 'exact', score: 3 }],
+  });
+  expect.soft(json('query', 'Jose')).toEqual({ people: [] });
+  expect.soft(json('query', 'Jose', '--fuzzy')).toEqual({ people: [] });
+  failure(1, 'not_found', 'person', 'update', other, 'Renamed');
+  failure(1, 'not_found', 'person', 'delete', other);
+  expect(json('show', name)).toEqual({ person: { ...empty, name } });
+});
+
 it('opts into whole-word typos and reports the matching entry without the rest of the notebook', () => {
   json('person', 'add', 'Fixture');
   json('like', 'add', 'Fixture', 'medium roast espresso');

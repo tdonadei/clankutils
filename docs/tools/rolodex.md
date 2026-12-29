@@ -39,6 +39,9 @@ one full notebook per person in name order. Add `--fuzzy` to see only each
 person's best match. Use `--limit <n>` in either mode to cap the number of
 people after sorting. Supply a positive integer. Omit it for all matches.
 
+Both modes compare Unicode text in NFC and retain accents. Results show the
+original spelling. Edits and deletions still require the exact stored text.
+
 ```sh
 clank rolodex person add Fixture
 clank rolodex like add Fixture "medium roast espresso"
