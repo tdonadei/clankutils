@@ -80,6 +80,22 @@ describe('clank board', () => {
     expect(json('status').latest_digest_at).toBe(digest.created_at);
   });
 
+  it('accepts one literal title or digest after -- and parses options before it', () => {
+    const added = JSON.parse(run(['checklist', 'add', '--json', '--', '- Review']));
+    expect(added.data.title).toBe('- Review');
+    expect(json('checklist', 'list').items).toEqual([added.data]);
+    expect(run(['digest', 'write', '--', '- Done'])).toBe('- Done\n');
+    expect(json('digest', 'latest').digest.text).toBe('- Done');
+  });
+
+  it('treats help and JSON flags as text only after --', () => {
+    expect(json('digest', 'write', '--help').usage).toContain('digest write');
+    expect(run(['digest', 'write', '--', '--json'])).toBe('--json\n');
+    expect(json('digest', 'latest').digest.text).toBe('--json');
+    const result = JSON.parse(run(['--json', 'checklist', 'add', '--', '--help']));
+    expect(result.data.title).toBe('--help');
+  });
+
   it('writes complete JSON when a checklist exceeds the stdout pipe buffer', () => {
     const title = 'a'.repeat(100_000);
     for (let i = 0; i < 4; i++) run(['checklist', 'add', title]);
@@ -145,10 +161,19 @@ describe('clank board', () => {
 
   it.each([
     ['status', '--unknown'], ['checklist', 'check', '1x'], ['checklist', 'add', ' '],
+    ['checklist', 'add', '--unknown'], ['digest', 'write', '-oops'],
     ['digest', 'write'], ['put', 'key'], ['get', 'key', 'extra'], ['unknown'],
   ])('rejects invalid arguments for %s (case %#)', (...args) => {
     const result = JSON.parse(run([...args, '--json'], 2));
     expect(result).toMatchObject({ ok: false, error: { code: 'usage', hint: expect.any(String) } });
+    expect(fs.readdirSync(home)).toEqual([]);
+  });
+
+  it('rejects missing, blank or extra text after --', () => {
+    for (const tail of [[], [' '], ['- title', 'extra']]) {
+      const result = JSON.parse(run(['checklist', 'add', '--json', '--', ...tail], 2));
+      expect(result.error.code).toBe('usage');
+    }
     expect(fs.readdirSync(home)).toEqual([]);
   });
 

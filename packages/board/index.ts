@@ -22,27 +22,30 @@ Command                    JSON data
   get <key>                { key, path, sha256, updated_at }
   -h, --help               { status, usage }
 
+Use -- before a title or digest starting with a dash. Put --json before --.
 Times are UTC. latest_digest_at is null until the first digest.
 State: $CLANKUTILS_HOME/board/
 `;
 
-function parse(args: string[]) {
+function parse(args: string[], literal?: string[]) {
   if (args.length > 3 || args.some((arg) => !arg.trim() || arg.startsWith('-'))) return;
   const [command, arg, value] = args;
+  if (literal && (args.length !== 2 || literal.length !== 1)) return;
+  const text = literal ? literal[0] : value;
+  if (command === 'checklist' && arg === 'add' && text?.trim()) return { command: arg, title: text } as const;
+  if (command === 'digest' && arg === 'write' && text?.trim()) return { command: arg, text } as const;
+  if (literal) return;
+
   if (command === 'status' && !arg) return { command } as const;
   if (command === 'put' && arg && value) return { command, key: arg, source: value } as const;
   if (command === 'get' && arg && !value) return { command, key: arg } as const;
   if (command === 'checklist') {
     if (arg === 'list' && !value) return { command: arg } as const;
-    if (arg === 'add' && value) return { command: arg, title: value } as const;
     if (arg === 'check' && value && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value))) {
       return { command: arg, id: Number(value) } as const;
     }
   }
-  if (command === 'digest') {
-    if (arg === 'write' && value) return { command: arg, text: value } as const;
-    if (arg === 'latest' && !value) return { command: arg } as const;
-  }
+  if (command === 'digest' && arg === 'latest' && !value) return { command: arg } as const;
 }
 
 function item(row: Record<string, SQLOutputValue>) {
@@ -122,10 +125,17 @@ export const tool: ToolModule = {
     aliases: [],
   },
   async run(args, ctx) {
+    const separator = args.indexOf('--');
+    const literal = separator < 0 ? undefined : args.slice(separator + 1);
+    if (separator >= 0) {
+      args = args.slice(0, separator);
+      // The dispatcher also sees a literal "--json" after the separator.
+      ctx = { ...ctx, json: args.includes('--json') };
+    }
     if (args.includes('--help') || args.includes('-h')) {
       return writeToolSuccess(ctx, 'board', { status: tool.meta.status, usage }, usage);
     }
-    const cmd = parse(args.filter((arg) => arg !== '--json'));
+    const cmd = parse(args.filter((arg) => arg !== '--json'), literal);
     if (!cmd) {
       return writeToolFailure(ctx, 'usage', 'Invalid board command or arguments', 'Run clank board --help', EXIT_USAGE);
     }

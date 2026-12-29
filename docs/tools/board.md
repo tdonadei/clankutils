@@ -19,6 +19,13 @@ Use the ID from `add` or `list`. Checking an item twice leaves it checked.
 Before the first write, `digest latest` returns a null digest in JSON.
 Add `--json` to any command. See `clank board --help` for the payloads.
 
+Put options before `--` to pass a title or digest that starts with a dash.
+
+```sh
+clank board checklist add --json -- "- Review the report"
+clank board digest write -- "- Report reviewed"
+```
+
 `put` copies a regular file into `$CLANKUTILS_HOME/board/artifacts/`.
 `get` prints the stored path and SHA-256 hash, separated by a tab. Treat
 stored files as read-only. Reusing a key updates its path and hash. Older
