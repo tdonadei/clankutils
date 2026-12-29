@@ -44,14 +44,24 @@ export function build(db: DatabaseSync, root: string, home: string) {
   db.exec('BEGIN IMMEDIATE');
   try {
     // Match the directory boundary literally, including roots containing SQL wildcards.
-    db.prepare('DELETE FROM documents WHERE substr(path, 1, length(?)) = ?').run(prefix, prefix);
+    const underRoot = 'substr(path, 1, length(?)) = ?';
+    const unseenPdfs = new Map<string, number>();
+    if (!pdf) {
+      const previous = db.prepare(`SELECT path, rowid FROM documents WHERE ${underRoot} AND kind = 'pdf'`);
+      for (const row of previous.iterate(prefix, prefix)) unseenPdfs.set(String(row.path), Number(row.rowid));
+    }
+    db.prepare(`DELETE FROM documents WHERE ${underRoot} AND (? OR kind != 'pdf')`)
+      .run(prefix, prefix, pdf ? 1 : 0);
     for (const file of files(root, home)) {
       const type = kind(path.basename(file));
       if (!type) continue;
       let body: string;
       if (type === 'pdf') {
         if (!pdf) {
-          skipped.push({ path: file, reason: 'pdftotext not found', hint: 'Install poppler-utils and rebuild' });
+          const reason = unseenPdfs.delete(file)
+            ? 'pdftotext not found, kept previous text (may be stale)'
+            : 'pdftotext not found';
+          skipped.push({ path: file, reason, hint: 'Install poppler-utils and rebuild' });
           continue;
         }
         const result = spawnSync(pdf, ['-enc', 'UTF-8', file, '-'], {
@@ -70,22 +80,32 @@ export function build(db: DatabaseSync, root: string, home: string) {
       insert.run(file, type, body.replace(/\r\n?/g, '\n'), fs.statSync(file).mtimeMs);
       indexed++;
     }
+    const remove = db.prepare('DELETE FROM documents WHERE rowid = ?');
+    for (const id of unseenPdfs.values()) remove.run(id);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
     throw error;
   }
-  return { root, indexed, skipped };
+  return { root, indexed, skipped_count: skipped.length, skipped };
 }
 
-export function search(db: DatabaseSync, query: string) {
+export function search(db: DatabaseSync, query: string, limit: number) {
   // A quoted FTS phrase keeps punctuation and operator words out of the query syntax.
   const phrase = `"${query.replaceAll('"', '""')}"`;
   const marker = randomUUID();
+  const term = query.trim().toLowerCase();
+  db.function('path_boost', (value) => {
+    const file = String(value).toLowerCase();
+    const { base, name } = path.parse(file);
+    if (term === name || term === base) return 2;
+    return file.includes(term) ? 1 : 0;
+  });
+  // Bound negative BM25 scores to (-1, 0) so each path tier keeps its BM25 order.
   const rows = db.prepare(`
-    SELECT path, rank, highlight(documents, 2, ?, '') AS marked
-    FROM documents WHERE documents MATCH ? ORDER BY rank, path
-  `).iterate(marker, phrase);
+    SELECT path, rank / (1 - rank) - path_boost(path) AS score, highlight(documents, 2, ?, '') AS marked
+    FROM documents WHERE documents MATCH ? ORDER BY score, path LIMIT ?
+  `).iterate(marker, phrase, limit);
   const hits = [];
   for (const row of rows) {
     // Use the tokenizer's actual match for both the line and the excerpt, even after accent folding.
@@ -93,7 +113,7 @@ export function search(db: DatabaseSync, query: string) {
     const offset = marked.indexOf(marker);
     const line = marked.slice(0, offset).split('\n').length;
     const snippet = marked.slice(Math.max(0, offset - 60)).replaceAll(marker, '').slice(0, 180).trim();
-    hits.push({ path: row.path, line, rank: row.rank, snippet });
+    hits.push({ path: row.path, line, rank: row.score, snippet });
   }
   return hits;
 }

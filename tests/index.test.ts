@@ -106,12 +106,32 @@ describe('clank index', () => {
     ]);
   });
 
+  it('boosts matching filenames and paths before limiting a subprocess search', () => {
+    const files = ['ctypes/util.py', 'idlelib/pyshell.py', 'asyncio/transports.py', 'test_Subprocess/examples.py'];
+    for (const file of files) {
+      fs.mkdirSync(path.dirname(path.join(root, file)));
+      fs.writeFileSync(path.join(root, file), 'import subprocess\n'.repeat(10));
+    }
+    const module = path.join(root, 'subprocess.py');
+    fs.writeFileSync(module, '# module\nsubprocess\n' + 'padding '.repeat(1000));
+    for (let i = 0; i < 38; i++) fs.writeFileSync(path.join(root, `client${i}.py`), 'import subprocess');
+    json(['build']);
+    const { hits } = json(['search', 'subprocess']);
+    expect.soft(hits).toHaveLength(20);
+    expect(hits[0]).toMatchObject({ path: module, line: 2, snippet: expect.stringContaining('subprocess') });
+    expect(hits[1].path).toBe(path.join(root, 'test_Subprocess/examples.py'));
+    expect(hits[0].rank).toBeLessThan(hits[1].rank);
+    expect(hits[1].rank).toBeLessThan(hits[2].rank);
+    expect(json(['search', 'subprocess', '--limit', '3']).hits).toEqual(hits.slice(0, 3));
+    expect(run(['search', 'subprocess', '--limit', '1']).stdout.trim()).toMatch(/subprocess\.py:2:/);
+  });
+
   it('keeps a large piped JSON response complete', () => {
     for (let i = 0; i < 1600; i++) {
       fs.writeFileSync(path.join(root, `${i}.txt`), 'marble ' + 'm'.repeat(170));
     }
     json(['build']);
-    expect(json(['search', 'marble']).hits).toHaveLength(1600);
+    expect(json(['search', 'marble', '--limit', '1600']).hits).toHaveLength(1600);
   });
 
   it('waits for a concurrent writer during initial WAL setup', async () => {
@@ -145,11 +165,32 @@ describe('clank index', () => {
     const file = writePdf();
     fs.writeFileSync(path.join(root, 'other.txt'), 'cobalt');
     expect(json(['build'], '')).toMatchObject({
-      indexed: 1,
+      indexed: 1, skipped_count: 1,
       skipped: [{ path: file, reason: expect.stringContaining('pdftotext'), hint: expect.stringMatching(/install/i) }],
     });
     expect(json(['search', 'cobalt']).hits).toHaveLength(1);
     expect(run(['build'], '').stdout).toContain('pdftotext');
+  });
+
+  it('keeps only surviving PDF text and warns when rebuilding without pdftotext', () => {
+    const file = writePdf();
+    const deleted = path.join(root, 'deleted.pdf');
+    fs.copyFileSync(file, deleted);
+    fs.writeFileSync(path.join(temp, 'pdftotext'), '#!/bin/sh\necho Quartz lantern\n', { mode: 0o755 });
+    expect(json(['build'], temp).indexed).toBe(2);
+    fs.unlinkSync(deleted);
+    fs.writeFileSync(path.join(root, 'notes.txt'), 'updated');
+    const rebuild = json(['build'], '');
+    expect(json(['search', 'quartz']).hits).toMatchObject([{ path: file, snippet: 'Quartz lantern' }]);
+    expect(json(['status']).documents).toBe(2);
+    expect(rebuild).toMatchObject({
+      indexed: 1, skipped_count: 1,
+      skipped: [{ path: file, reason: expect.stringMatching(/pdftotext.*kept/i), hint: expect.stringMatching(/install/i) }],
+    });
+    const human = run(['build'], '').stdout;
+    expect(human).toMatch(/skipped 1/i);
+    expect(human).toMatch(/pdftotext.*kept/i);
+    expect(json(['search', 'updated']).hits).toHaveLength(1);
   });
 
   it.skipIf(!hasPdf)('searches text extracted by pdftotext', () => {
@@ -181,11 +222,16 @@ describe('clank index', () => {
   });
 
   it('rejects bad arguments and shows help via JSON', () => {
-    for (const args of [['nope'], ['build', '--all'], ['search'], ['search', ' '], ['status', 'extra']]) {
+    for (const args of [
+      ['nope'], ['build', '--all'], ['search'], ['search', ' '], ['status', 'extra'],
+      ['status', '--limit', '1'], ['search', 'term', '--limit'],
+      ...['0', '-1', '1.5', '2e2', '9007199254740992'].map(n => ['search', 'term', '--limit', n]),
+    ]) {
       const result = run([...args, '--json']);
       expect(result.status).toBe(2);
       expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, error: { code: 'usage' } });
     }
     expect(json(['--help']).usage).toContain('clank index search');
+    expect(json(['--help']).usage).toContain('--limit');
   });
 });

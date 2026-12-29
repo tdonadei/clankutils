@@ -51,7 +51,8 @@ it('documents commands and payloads, including through clank-books', () => {
   const alias = path.join(root, 'clank-books');
   fs.symlinkSync(cli, alias);
   const { usage } = run(['--help']).data;
-  for (const word of ['import csv', 'import pdf', 'import receipt', 'list', 'report', 'receipt_coverage']) {
+  for (const word of ['import csv', 'import pdf', 'import receipt', '--allow-overlap', 'skipped',
+    'list', '--limit', '--month', 'report', 'receipt_coverage']) {
     expect(usage).toContain(word);
   }
   const help = spawnSync(process.execPath, [alias, '-h'], { encoding: 'utf8', env: { CLANKUTILS_HOME: home } });
@@ -62,11 +63,22 @@ it('documents commands and payloads, including through clank-books', () => {
 
 it('rejects unknown flags, invalid months and missing or extra arguments', () => {
   for (const args of [[], ['list', 'extra'], ['list', '--unknown'], ['report', '--month'],
+    ['import', 'receipt', 'x', '--allow-overlap'], ['import', 'pdf', 'x', '--allow-overlap', '--allow-overlap'],
     ['report', '--month', '2025-13'], ['import', 'ofx', 'x'], ['import', 'csv'], ['import', 'csv', '--bad']]) {
     expect(run(args, 2).error.code).toBe('usage');
   }
   run(['import', 'csv', path.join(home, 'missing')], 1);
   run(['import', 'receipt', home], 1);
+});
+
+it('rejects invalid or repeated list filters and limits on reports', () => {
+  for (const args of [
+    ['list', '--month', '2025-00'], ['list', '--month', '2025-01', '--month', '2025-02'],
+    ['list', '--limit'], ['list', '--limit', '0'], ['list', '--limit', '-1'], ['list', '--limit', '1.5'],
+    ['list', '--limit', '9007199254740992'], ['list', '--limit', '1', '--limit', '2'], ['report', '--limit', '1'],
+  ]) {
+    expect(run(args, 2).error.code).toBe('usage');
+  }
 });
 
 const header = 'date,amount,description\r\n';
@@ -83,6 +95,64 @@ it('maps CSV rows, preserves original bytes and deduplicates by content across p
     { date: '2024-02-28', amount_cents: 10, description: 'Refund' },
     { date: '2024-02-29', amount_cents: -407, description: 'Lunch, "special"' },
   ]);
+});
+
+it('matches prior rows one for one and preserves excess copies, signs, dates and descriptions', () => {
+  const first = fixture('first.csv', header + '2025-02-12,-1.25,Bus Fare\n'.repeat(2));
+  run(['import', 'csv', first]);
+  const next = fixture('next.csv', header + '2025-02-12,-1.25," BUS   fare "\n'.repeat(3)
+    + '2025-02-12,1.25,Bus Fare\n2025-02-13,-1.25,Bus Fare\n2025-02-12,-1.25,Bus Fare 2');
+  const data = run(['import', 'csv', next]).data;
+  expect(data).toMatchObject({ duplicate: false, transactions: 4, skipped: 2, warning: expect.stringMatching(/overlap/i) });
+  expect(data.warning).not.toMatch(/bus|2025|1\.25/i);
+  expect(run(['import', 'csv', next, '--allow-overlap']).data).toMatchObject({ duplicate: true, transactions: 0 });
+  expect(run(['list']).data.transactions).toHaveLength(6);
+  expect(run(['report']).data).toMatchObject({ inflows_cents: 125, outflows_cents: 625 });
+});
+
+it('treats punctuation as word boundaries without merging distinct descriptions', () => {
+  const row = '2025-11-12,-7.00,';
+  const first = header + row + 'Metro/Store 2\n' + row + '...';
+  run(['import', 'csv', fixture('first.csv', first)]);
+  const descriptions = ['metro \u2013 store 2.', 'Metro Store 2', 'MetroStore 2', 'Metro Store 3', 'Metro Cafe 2', '---'];
+  const next = fixture('next.csv', header + descriptions.map((text) => row + text).join('\n'));
+  expect(run(['import', 'csv', next]).data).toMatchObject({ transactions: 5, skipped: 1 });
+  expect(run(['list']).data.transactions).toMatchObject(
+    ['Metro/Store 2', '...', ...descriptions.slice(1)].map((description) => ({ description })),
+  );
+});
+
+it('warns for a fully skipped statement and keeps its original bytes and import identity', () => {
+  run(['import', 'csv', fixture('one.csv', header + '2025-02-10,-7,Meal')]);
+  const csv = header + '2025-02-10,-7.00,MEAL\n';
+  const file = fixture('another.csv', csv);
+  const result = spawnSync(process.execPath, [cli, 'books', 'import', 'csv', file], {
+    encoding: 'utf8', env: { ...process.env, CLANKUTILS_HOME: home },
+  });
+  expect(result.status).toBe(0);
+  expect(result.stderr).toMatch(/warning.*skipped 1.*overlap/i);
+  const repeat = run(['import', 'csv', file]).data;
+  expect(repeat).toMatchObject({ duplicate: true, transactions: 0 });
+  expect(fs.readFileSync(repeat.path, 'utf8')).toBe(csv);
+  expect(run(['list']).data.transactions).toHaveLength(1);
+});
+
+it('allows overlaps only on the first import of a distinct statement', () => {
+  run(['import', 'csv', fixture('one.csv', header + '2025-02-10,-7,Meal')]);
+  const file = fixture('extra.csv', header + '2025-02-10,-7.00,meal');
+  const args = ['import', 'csv', file, '--allow-overlap'];
+  expect(run(args).data).toMatchObject({ duplicate: false, transactions: 1, skipped: 0 });
+  expect(run(args).data).toMatchObject({ duplicate: true, transactions: 0 });
+  expect(run(['list']).data.transactions).toHaveLength(2);
+});
+
+it('rejects the same bytes under another kind before parsing', () => {
+  const file = fixture('one.csv', header + '2025-02-10,-7,Meal');
+  run(['import', 'csv', file]);
+  for (const kind of ['receipt', 'pdf']) {
+    expect(run(['import', kind, file], 1, { PATH: '' }).error.message).toMatch(/already imported as csv/i);
+  }
+  expect(run(['list']).data.receipts).toEqual([]);
 });
 
 it('rejects an invalid statement as a unit without echoing or archiving its contents', () => {
@@ -131,6 +201,33 @@ it('stores receipts with and without a parseable total', () => {
   ]));
 });
 
+it('parses properly grouped receipt totals as cents and covers a single matching debit', () => {
+  run(['import', 'csv', fixture('bank.csv', header + '2025-02-10,-1234.56,Order\n'.repeat(2))]);
+  run(['import', 'receipt', fixture('sale.txt', '2025-02-10\nTotal: $1,234.56')]);
+  run(['import', 'receipt', fixture('bad.txt', '2025-02-11\nGrand Total $12,34.56')]);
+  expect(run(['list']).data.receipts).toMatchObject([{ total_cents: 123456 }, { total_cents: null }]);
+  expect(run(['report']).data.receipt_coverage).toEqual({ matched: 1, outflows: 2, covered_cents: 123456 });
+});
+
+it('filters both lists by month before limiting each, leaving the default list intact', () => {
+  const csv = header + '2025-01-31,4,Prior\n2025-02-02,-2,Two\n2025-02-01,-1,One\n2025-03-01,3,Next';
+  run(['import', 'csv', fixture('bank.csv', csv)]);
+  run(['import', 'receipt', fixture('undated.txt', 'Total $5')]);
+  run(['import', 'receipt', fixture('one.txt', '2025-02-01\nTotal $1')]);
+  run(['import', 'receipt', fixture('two.txt', '2025-02-02\nTotal $2')]);
+  const filtered = run(['list', '--month', '2025-02']).data;
+  expect(filtered.transactions).toHaveLength(2);
+  expect(filtered.receipts).toHaveLength(2);
+  const limited = run(['list', '--limit', '1', '--month', '2025-02']).data;
+  expect(limited.transactions).toMatchObject([{ date: '2025-02-01', amount_cents: -100 }]);
+  expect(limited.receipts).toMatchObject([{ date: '2025-02-01', total_cents: 100 }]);
+  expect(run(['list', '--month', '2025-02', '--limit', '1']).data).toEqual(limited);
+  expect(run(['list', '--limit', '1']).data.receipts).toMatchObject([{ date: null }]);
+  const all = run(['list']).data;
+  expect(all.transactions).toHaveLength(4);
+  expect(all.receipts).toHaveLength(3);
+});
+
 it('reports exact monthly totals and matches receipts to expenses one to one by date and amount', () => {
   const csv = header + [
     '2025-02-10,0.10,Deposit', '2025-02-12,0.20,Refund', '2025-02-12,-1.25,Bus',
@@ -155,6 +252,16 @@ it('reports exact monthly totals and matches receipts to expenses one to one by 
   });
 });
 
+it('checks statement overlaps against concurrent commits', async () => {
+  const files = [fixture('one.csv', header + '2025-02-12,-7,Meal'), fixture('two.csv', header + '2025-02-12,-7.00,meal')];
+  const results = await Promise.all(files.map((file) =>
+    promisify(execFile)(process.execPath, [cli, 'books', 'import', 'csv', file, '--json'], {
+      env: { ...process.env, CLANKUTILS_HOME: home },
+    })));
+  expect(results.map(({ stdout }) => JSON.parse(stdout).data.skipped).sort()).toEqual([0, 1]);
+  expect(run(['list']).data.transactions).toHaveLength(1);
+});
+
 it('commits a concurrent import once in a shared WAL database', async () => {
   const file = fixture('bank.csv', header + '2025-02-12,-7,Meal');
   const results = await Promise.all(Array.from({ length: 4 }, () =>
@@ -175,8 +282,10 @@ it('commits a concurrent import once in a shared WAL database', async () => {
 });
 
 // One ASCII page, with byte offsets for the PDF cross-reference table.
-function statementPdf(first = '2025-02-10 Book Shop -12.34', second = '2025-02-11 Refund 5.60') {
-  const stream = `BT /F1 12 Tf 40 740 Td (${first}) Tj 0 -20 Td (${second}) Tj ET`;
+function statementPdf(...lines: string[]) {
+  if (!lines.length) lines = ['2025-02-10 Book Shop -12.34', '2025-02-11 Refund 5.60'];
+  const text = lines.map((line) => `(${line}) Tj`).join(' 0 -10 Td ');
+  const stream = `BT /F1 8 Tf 40 740 Td ${text} ET`;
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
@@ -194,6 +303,36 @@ function statementPdf(first = '2025-02-10 Book Shop -12.34', second = '2025-02-1
 }
 
 const hasPdf = spawnSync('pdftotext', ['-v']).status === 0;
+
+it.runIf(hasPdf)('keeps November CSV totals when a PDF repeats 68 rows with 24 punctuation changes', () => {
+  const amounts = ['-109.05', ...Array<string>(23).fill('-95.00'), '-113.94', ...Array<string>(43).fill('-113.00')];
+  let csv = header + '2025-10-01,-1.00,Other month\n'.repeat(132);
+  const pdf = [];
+  for (const [i, amount] of amounts.entries()) {
+    const date = `2025-11-${String(i % 28 + 1).padStart(2, '0')}`;
+    const description = i < 24 ? 'Metro grocery, Montreal' : 'Book Shop';
+    csv += `${date},${amount},"${description}"\n`;
+    pdf.push(`${date} ${description.replace(',', '')} ${amount}`);
+  }
+  expect(run(['import', 'csv', fixture('year.csv', csv)]).data.transactions).toBe(200);
+  const month = ['--month', '2025-11'];
+  const baseline = run(['report', ...month]).data;
+  expect(baseline).toMatchObject({ inflows_cents: 0, outflows_cents: 726699, receipt_coverage: { outflows: 68 } });
+  const file = fixture('november.pdf', statementPdf(...pdf));
+  expect.soft(run(['import', 'pdf', file]).data).toMatchObject({ transactions: 0, skipped: 68, duplicate: false });
+  expect.soft(run(['list', ...month]).data.transactions).toHaveLength(68);
+  expect(run(['report', ...month]).data).toEqual(baseline);
+  expect(run(['import', 'pdf', file, '--allow-overlap']).data).toMatchObject({ duplicate: true, transactions: 0 });
+});
+
+it.runIf(hasPdf)('skips only overlapping CSV and PDF transactions in the same month', () => {
+  const csv = fixture('statement.csv', header + '2025-02-10,-12.34,BOOK   shop\n2025-02-12,-2.00,Bus');
+  run(['import', 'csv', csv]);
+  const pdf = fixture('statement.pdf', statementPdf());
+  expect(run(['import', 'pdf', pdf]).data).toMatchObject({ transactions: 1, skipped: 1, duplicate: false });
+  expect(run(['import', 'pdf', pdf], 0, { PATH: '' }).data.duplicate).toBe(true);
+  expect(run(['report', '--month', '2025-02']).data).toMatchObject({ inflows_cents: 560, outflows_cents: 1434 });
+});
 
 it.runIf(hasPdf)('extracts debits and credits from a PDF statement', () => {
   const file = fixture('statement.pdf', statementPdf());
