@@ -44,7 +44,7 @@ The number gives the catalog position. Each card carries its own planned status 
 | 01 | [preflight](../assets/brand/cards/preflight.svg) | Coral `#FF7F56` | Propeller pilot saluting under raised goggles | Check files before publishing. |
 | 02 | [watch](../assets/brand/cards/watch.svg) | Lime `#C3EA55` | Startled alarm clock cupping one ear | Spot changes on the web. |
 | 03 | [index](../assets/brand/cards/index.svg) | Cornflower `#7AACFF` | Filing cabinet with a fan of folders, pointing right | Search local files and PDFs. |
-| 04 | [rolodex](../assets/brand/cards/taste.svg) | Rose `#FF94CA` | Dancing teapot with a glove to its cheek | Notebook for people: likes, diets, sizes, gifts, trips. |
+| 04 | [rolodex](../assets/brand/cards/rolodex.svg) | Rose `#FF94CA` | Tabbed rotary address file holding up a contact card and turning the dial | Keep notes on people you know. |
 | 05 | [board](../assets/brand/cards/board.svg) | Violet `#BEA2FF` | Portable television giving a thumbs-up | Track shared tasks on one VM. |
 | 06 | [media](../assets/brand/cards/media.svg) | Sunflower `#FFD34F` | Twin-reel projector marching left | Resize images and convert files. |
 | 07 | [books](../assets/brand/cards/books.svg) | Mint `#5DD9BA` | Spectacled cash register pondering a receipt | File receipts and statements. |
