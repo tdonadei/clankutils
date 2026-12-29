@@ -1,0 +1,225 @@
+import { execFile, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { promisify } from 'node:util';
+import { buildSync } from 'esbuild';
+import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+
+// The verify script runs Vitest before it builds dist.
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clank-books-'));
+const cli = path.join(root, 'clank.mjs');
+let home: string;
+
+beforeAll(() => {
+  buildSync({ entryPoints: ['bin/clank.ts'], bundle: true, format: 'esm', platform: 'node', outfile: cli });
+});
+
+beforeEach(() => {
+  home = fs.mkdtempSync(path.join(root, 'home-'));
+});
+
+afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+
+function fixture(name: string, content: string | Buffer) {
+  const file = path.join(home, name);
+  fs.writeFileSync(file, content);
+  return file;
+}
+
+function run(args: string[], status = 0, env: NodeJS.ProcessEnv = {}) {
+  const result = spawnSync(process.execPath, [cli, 'books', ...args, '--json'], {
+    env: { ...process.env, CLANKUTILS_HOME: home, ...env },
+    encoding: 'utf8',
+  });
+  expect(result.status, result.stdout + result.stderr).toBe(status);
+  const json = JSON.parse(result.stdout);
+  if (status === 0) {
+    expect(json).toMatchObject({ ok: true, tool: 'books', meta: { duration_ms: expect.any(Number) } });
+  } else {
+    expect(json).toMatchObject({
+      ok: false,
+      error: { code: expect.any(String), message: expect.any(String), hint: expect.any(String) },
+    });
+  }
+  return json;
+}
+
+it('documents commands and payloads, including through clank-books', () => {
+  const alias = path.join(root, 'clank-books');
+  fs.symlinkSync(cli, alias);
+  const { usage } = run(['--help']).data;
+  for (const word of ['import csv', 'import pdf', 'import receipt', 'list', 'report', 'receipt_coverage']) {
+    expect(usage).toContain(word);
+  }
+  const help = spawnSync(process.execPath, [alias, '-h'], { encoding: 'utf8', env: { CLANKUTILS_HOME: home } });
+  expect(help.status).toBe(0);
+  expect(help.stdout).toBe(usage);
+  expect(fs.existsSync(path.join(home, 'books'))).toBe(false);
+});
+
+it('rejects unknown flags, invalid months and missing or extra arguments', () => {
+  for (const args of [[], ['list', 'extra'], ['list', '--unknown'], ['report', '--month'],
+    ['report', '--month', '2025-13'], ['import', 'ofx', 'x'], ['import', 'csv'], ['import', 'csv', '--bad']]) {
+    expect(run(args, 2).error.code).toBe('usage');
+  }
+  run(['import', 'csv', path.join(home, 'missing')], 1);
+  run(['import', 'receipt', home], 1);
+});
+
+const header = 'date,amount,description\r\n';
+
+it('maps CSV rows, preserves original bytes and deduplicates by content across paths', () => {
+  const csv = header + '2024-02-29,-4.07,"Lunch, ""special"""\r\n2024-02-28,0.10,Refund\r\n';
+  const hash = createHash('sha256').update(csv).digest('hex');
+  const data = run(['import', 'csv', fixture('one.csv', csv)]).data;
+  expect(data).toMatchObject({ hash, duplicate: false, transactions: 2 });
+  expect(path.dirname(data.path)).toBe(path.join(home, 'books', 'sources'));
+  expect(fs.readFileSync(data.path, 'utf8')).toBe(csv);
+  expect(run(['import', 'csv', fixture('two.csv', csv)]).data.duplicate).toBe(true);
+  expect(run(['list']).data.transactions).toMatchObject([
+    { date: '2024-02-28', amount_cents: 10, description: 'Refund' },
+    { date: '2024-02-29', amount_cents: -407, description: 'Lunch, "special"' },
+  ]);
+});
+
+it('rejects an invalid statement as a unit without echoing or archiving its contents', () => {
+  for (const row of ['2025-02-29,1.00,x', '2025-01-01,2.099,x', '2025-01-01,1,"x', '2025-01-01,1,']) {
+    const source = header + '2025-01-02,1,Valid\n' + row;
+    const error = run(['import', 'csv', fixture('bad.csv', source)], 1).error;
+    expect(error.message).not.toContain(row);
+  }
+  expect(run(['list']).data.transactions).toEqual([]);
+  const sources = path.join(home, 'books', 'sources');
+  if (fs.existsSync(sources)) expect(fs.readdirSync(sources)).toEqual([]);
+});
+
+it('rolls back when the archive cannot be created and accepts a subsequent retry', () => {
+  const file = fixture('bank.csv', header + '2025-02-12,-7,Meal');
+  fs.mkdirSync(path.join(home, 'books'));
+  const obstruction = fixture('books/sources', 'not a directory');
+  run(['import', 'csv', file], 1);
+  expect(run(['list']).data.transactions).toEqual([]);
+  fs.unlinkSync(obstruction);
+  expect(run(['import', 'csv', file]).data.duplicate).toBe(false);
+});
+
+it('flushes large JSON lists before the dispatcher exits', () => {
+  const file = fixture('bank.csv', header + '2025-02-12,-7,Meal\n'.repeat(4000));
+  run(['import', 'csv', file]);
+  expect(run(['list']).data.transactions).toHaveLength(4000);
+});
+
+it('stores receipts with and without a parseable total', () => {
+  const text = '2025-02-03\nSubtotal 8.00\nTOTAL: $9.23\n';
+  const file = fixture('sale.txt', text);
+  const { path: copy, hash } = run(['import', 'receipt', file]).data;
+  expect(run(['import', 'receipt', file]).data.duplicate).toBe(true);
+  expect(hash).toBe(createHash('sha256').update(text).digest('hex'));
+  expect(fs.readFileSync(copy, 'utf8')).toBe(text);
+  const image = fixture('scan.bin', Buffer.from([0, 255, 127, 128]));
+  const other = run(['import', 'receipt', image]).data;
+  const incomplete = run(['import', 'receipt', fixture('missing.txt', 'Subtotal 2.00\nTotal\n45678')]).data;
+  const { receipts } = run(['list']).data;
+  expect(receipts).toHaveLength(3);
+  expect(receipts).toEqual(expect.arrayContaining([
+    expect.objectContaining({ hash, path: copy, date: '2025-02-03', total_cents: 923 }),
+    expect.objectContaining({ hash: other.hash, date: null, total_cents: null }),
+    expect.objectContaining({ hash: incomplete.hash, date: null, total_cents: null }),
+  ]));
+});
+
+it('reports exact monthly totals and matches receipts to expenses one to one by date and amount', () => {
+  const csv = header + [
+    '2025-02-10,0.10,Deposit', '2025-02-12,0.20,Refund', '2025-02-12,-1.25,Bus',
+    '2025-02-12,-1.25,Bus', '2025-02-14,-7.00,Meal', '2025-03-01,-4.00,Train',
+  ].join('\n');
+  run(['import', 'csv', fixture('bank.csv', csv)]);
+  for (const [i, sale] of ['2025-02-12\nTotal 1.25', '2025-02-15\nTotal 7.00', 'Total 7.00',
+    '2025-03-01\nTotal 4.00', '2025-03-01\nTotal 4.00\nCopy'].entries()) {
+    run(['import', 'receipt', fixture(`sale${i}.txt`, sale)]);
+  }
+  expect(run(['report', '--month', '2025-02']).data).toEqual({
+    month: '2025-02', inflows_cents: 30, outflows_cents: 950,
+    receipt_coverage: { matched: 1, outflows: 3, covered_cents: 125 },
+  });
+  expect(run(['report']).data).toEqual({
+    month: null, inflows_cents: 30, outflows_cents: 1350,
+    receipt_coverage: { matched: 2, outflows: 4, covered_cents: 525 },
+  });
+  expect(run(['report', '--month', '2026-02']).data).toEqual({
+    month: '2026-02', inflows_cents: 0, outflows_cents: 0,
+    receipt_coverage: { matched: 0, outflows: 0, covered_cents: 0 },
+  });
+});
+
+it('commits a concurrent import once in a shared WAL database', async () => {
+  const file = fixture('bank.csv', header + '2025-02-12,-7,Meal');
+  const results = await Promise.all(Array.from({ length: 4 }, () =>
+    promisify(execFile)(process.execPath, [cli, 'books', 'import', 'csv', file, '--json'], {
+      env: { ...process.env, CLANKUTILS_HOME: home },
+    })));
+  expect(results.filter(({ stdout }) => !JSON.parse(stdout).data.duplicate)).toHaveLength(1);
+  const db = new DatabaseSync(path.join(home, 'books', 'books.db'), { readOnly: true });
+  try {
+    expect(db.prepare('PRAGMA journal_mode').get()?.journal_mode).toBe('wal');
+    for (const table of ['accounts', 'imports', 'transactions']) {
+      expect(db.prepare(`SELECT count(*) AS n FROM ${table}`).get()?.n).toBe(1);
+    }
+  } finally {
+    db.close();
+  }
+  expect(fs.readdirSync(path.join(home, 'books', 'sources'))).toHaveLength(1);
+});
+
+// One ASCII page, with byte offsets for the PDF cross-reference table.
+function statementPdf(first = '2025-02-10 Book Shop -12.34', second = '2025-02-11 Refund 5.60') {
+  const stream = `BT /F1 12 Tf 40 740 Td (${first}) Tj 0 -20 Td (${second}) Tj ET`;
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+  ];
+  let pdf = '%PDF-1.4\n';
+  let xref = 'xref\n0 6\n0000000000 65535 f \n';
+  objects.forEach((obj, i) => {
+    xref += `${String(pdf.length).padStart(10, '0')} 00000 n \n`;
+    pdf += `${i + 1} 0 obj\n${obj}\nendobj\n`;
+  });
+  return `${pdf}${xref}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${pdf.length}\n%%EOF\n`;
+}
+
+const hasPdf = spawnSync('pdftotext', ['-v']).status === 0;
+
+it.runIf(hasPdf)('extracts debits and credits from a PDF statement', () => {
+  const file = fixture('statement.pdf', statementPdf());
+  expect(run(['import', 'pdf', file]).data.transactions).toBe(2);
+  expect(run(['list']).data.transactions).toEqual(expect.arrayContaining([
+    expect.objectContaining({ date: '2025-02-10', description: 'Book Shop', amount_cents: -1234 }),
+    expect.objectContaining({ date: '2025-02-11', description: 'Refund', amount_cents: 560 }),
+  ]));
+});
+
+it.runIf(hasPdf)('rejects broken PDF input without recording transactions', () => {
+  run(['import', 'pdf', fixture('broken.pdf', 'invalid PDF')], 1);
+  run(['import', 'pdf', fixture('empty.pdf', statementPdf('Statement', 'No transactions'))], 1);
+  const balance = statementPdf('2025-02-10 Book Shop -12.34 250.00');
+  run(['import', 'pdf', fixture('balance.pdf', balance)], 1);
+  expect(run(['list']).data.transactions).toEqual([]);
+});
+
+it.runIf(hasPdf)('reads the date and total from a text PDF receipt', () => {
+  const file = fixture('receipt.pdf', statementPdf('Date: 2025-02-10', 'Grand Total $12.34'));
+  run(['import', 'receipt', file]);
+  expect(run(['list']).data.receipts).toMatchObject([{ date: '2025-02-10', total_cents: 1234 }]);
+});
+
+it('gives an install hint when pdftotext is missing', () => {
+  const file = fixture('statement.pdf', statementPdf());
+  const { error } = run(['import', 'pdf', file], 1, { PATH: '' });
+  expect(error.hint).toMatch(/pdftotext|poppler/i);
+});
