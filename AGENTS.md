@@ -23,7 +23,7 @@ Read [SKILL.md](SKILL.md) and follow one of the two paths below. Confirm Node 24
 4. Run `clank doctor`.
 5. Use `clank list --json` to confirm the requested tool name is in the catalog.
 
-Until a subtool PR lands, `--only <tool>` installs the shared core CLI and records the requested tool. The subtool commands themselves arrive in later PRs.
+Until a subtool PR lands, `--only <tool>` installs the shared core CLI, records the requested tool, and links `clank-<tool>`. Planned stubs exit `2` with code `not_available`.
 
 ## Shared VM
 
@@ -68,6 +68,20 @@ Follow [docs/conventions.md](docs/conventions.md):
 - Uniform `--json` envelope
 - Exit codes `0`, `1`, `2`, `3`
 - `CLANKUTILS_HOME` as the shared state root
+
+## Building a subtool
+
+A subtool PR touches only:
+
+- `packages/<tool>/**`
+- `tests/<tool>*.test.ts`
+- `docs/tools/<tool>.md`
+
+Flip `status` to `'available'` in `packages/<tool>/index.ts`. Keep the `ToolModule` export named `tool`. Implement `run(args, ctx)` using `ctx.io`, `ctx.json`, `ctx.home`, and `ctx.startedAt`. Return `{ exitCode }` with `0`, `1`, `2`, or `3`. Write `--json` output through the core envelope helpers.
+
+Do not edit `README.md`, `packages/core/catalog.ts`, `packages/registry.ts`, `bin/`, `scripts/`, `package.json`, or the lockfile. Add no npm dependencies. Use Node built-ins and optional system binaries detected at runtime. Report a missing binary with a doctor-style hint.
+
+Put a shared helper in `packages/core` only if the change cannot live in the tool directory, and call that out in the PR.
 
 ## Out of scope
 

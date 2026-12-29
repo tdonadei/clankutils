@@ -314,4 +314,4 @@ Already in tree:
 - Installer skeleton for whole-kit and `--only <tool>`
 - CI: `typecheck`, `test`, `build` on Node 24
 
-Next PR: `preflight`.
+Next: one PR per subtool, starting with `preflight`. Each PR edits only that tool's directory, tests, and docs.
