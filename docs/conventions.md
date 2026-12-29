@@ -28,6 +28,23 @@ Each symlink runs the same dispatcher with the tool name preselected. `clank <to
 
 The dispatcher loads tools from `packages/registry.ts`. Each tool lives in `packages/<tool>/index.ts` and exports `tool`. `clank <tool> --help` and `clank-<tool> --help` go to that module. A planned stub exits `2` with JSON error code `not_available`.
 
+## Installation and helpers
+
+The [installer](../scripts/install.sh) runs `npm ci` and `npm run build`, then links the bundle into `~/.local/bin`. Keep the checkout in place and add that directory to your shell's `PATH`. To link just one standalone tool alongside `clank` and `clankutils`, use `./scripts/install.sh --only preflight`. The shared bundle still includes all ten tools.
+
+Run `clank doctor --json` to check Node 24+, SQLite and the state directory. Optional helpers appear in `data.binaries` with a path, reason and list of tools. Missing helpers do not fail the core checks. For FFmpeg and WeasyPrint, also check `capability.ok` on the corresponding entry.
+
+| Task | Helper on `PATH` |
+| --- | --- |
+| Index PDFs or import PDF statements and receipts | `pdftotext` from poppler-utils |
+| Render PDF pages | `pdftoppm` from poppler-utils |
+| Render HTML | WeasyPrint with `--allowed-protocols` and `pdftoppm` |
+| Resize images, make contact sheets or extract keyframes | FFmpeg |
+| Encode WebP | FFmpeg with the `libwebp` encoder |
+| Check RSS feeds | Python 3 |
+
+Doctor also reports `cwebp`. No tool requires it.
+
 ## JSON envelope
 
 Every command that accepts `--json` writes one JSON object to stdout.
@@ -88,7 +105,7 @@ $CLANKUTILS_HOME/
   cache/
 ```
 
-Assistants that share a VM should share this directory.
+Point assistants on one VM at the same directory only when they should share all its contents. These include indexed document text, imported statements, watch snapshots and saved command output.
 
 ## SQLite
 
@@ -109,7 +126,7 @@ WAL plus `busy_timeout` is the shared-VM concurrency contract.
 | `2` | Usage or argument error |
 | `3` | Policy or check signal |
 
-`doctor` uses `3` when a required check fails. Linters and scanners in later subtools also use `3` when the command ran and the check found a problem.
+`doctor` uses `3` when a required check fails. Some commands can return a completed report with `ok: true` and exit `3`. For example, [preflight](tools/preflight.md#output) puts findings in `data.findings` and [watch](tools/watch.md#output-and-exit-codes) puts partial results in `data.results`. Check both the process exit code and the JSON.
 
 ## Optional MCP server
 
