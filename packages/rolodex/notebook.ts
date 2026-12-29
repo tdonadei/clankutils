@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DEFAULT_BUSY_TIMEOUT_MS, openSqlite } from '../core/sqlite';
+import { matcher } from './search';
 
 export class NotFound extends Error {}
 
@@ -76,20 +77,38 @@ export function show(db: DatabaseSync, name: string) {
   };
 }
 
-export function query(db: DatabaseSync, text: string) {
-  // Literal Unicode substring search. UNION returns each matching name once.
+const fields = `
+  SELECT name, 'name' AS field, name AS value FROM people
+  UNION ALL SELECT person, kind || 's', value FROM likes
+  UNION ALL SELECT person, 'rules', value FROM rules
+  UNION ALL SELECT person, 'sizes.item', item FROM sizes
+  UNION ALL SELECT person, 'sizes.size', size FROM sizes
+  UNION ALL SELECT person, 'gifts.item', value FROM gifts
+  UNION ALL SELECT person, 'gifts.size', size FROM gifts WHERE size IS NOT NULL
+  UNION ALL SELECT person, 'trips', value FROM trips
+`;
+
+export function query(db: DatabaseSync, text: string, limit = -1) {
   const needle = text.toUpperCase();
   db.function('matches', (value) => Number(typeof value === 'string' && value.toUpperCase().includes(needle)));
-  const rows = db.prepare(`
-    SELECT name FROM people WHERE matches(name)
-    UNION SELECT person FROM likes WHERE matches(value)
-    UNION SELECT person FROM rules WHERE matches(value)
-    UNION SELECT person FROM sizes WHERE matches(item) OR matches(size)
-    UNION SELECT person FROM gifts WHERE matches(value) OR matches(size)
-    UNION SELECT person FROM trips WHERE matches(value)
-    ORDER BY name
-  `).all();
+  const rows = db.prepare(`SELECT DISTINCT name FROM (${fields}) WHERE matches(value) ORDER BY name LIMIT ?`).all(limit);
   return rows.map((row) => show(db, String(row.name)));
+}
+
+type Field = { name: string; field: string; value: string };
+
+export function fuzzyQuery(db: DatabaseSync, text: string, limit?: number) {
+  const match = matcher(text);
+  const best = new Map<string, Field & { score: number; type: string }>();
+  // Keep the first field on a tie. Stable score sorting preserves name order.
+  const rows = db.prepare(`${fields} ORDER BY name, field, value`).iterate() as Iterable<Field>;
+  for (const row of rows) {
+    const hit = match(row.value);
+    if (hit && hit.score > (best.get(row.name)?.score ?? 0)) {
+      best.set(row.name, { ...row, ...hit });
+    }
+  }
+  return [...best.values()].sort((a, b) => b.score - a.score).slice(0, limit);
 }
 
 export function edit(db: DatabaseSync, { kind, action, name, value, next, size }: Edit) {

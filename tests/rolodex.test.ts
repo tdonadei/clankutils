@@ -52,7 +52,9 @@ it('documents commands and JSON fields without opening the database', () => {
   writeFileSync(join(home, 'rolodex'), 'blocked');
   const { usage } = json('--help');
   expect(run('-h').stdout.trim()).toBe(usage.trim());
-  for (const command of ['person list', 'show', 'query', 'gift add', '--size', 'people', ...Object.keys(empty)]) {
+  for (const command of [
+    'person list', 'show', 'query', '--fuzzy', '--limit', 'gift add', '--size', 'people', ...Object.keys(empty),
+  ]) {
     expect(usage).toContain(command);
   }
   failure(2, 'usage', 'bad');
@@ -103,6 +105,83 @@ it('persists every field and finds complete matching notebooks once by literal s
   expect(json('query', '_')).toEqual({ people: [] });
   expect(json('query', 'Be')).toEqual({ people: [{ ...empty, name: 'Bea' }, person] });
   expect(run('show', name).stdout).toContain('sweater (XL)');
+});
+
+it('opts into whole-word typos and reports the matching entry without the rest of the notebook', () => {
+  json('person', 'add', 'Fixture');
+  json('like', 'add', 'Fixture', 'medium roast espresso');
+  json('dislike', 'add', 'Fixture', 'strong perfume');
+  expect(json('query', 'espressso')).toEqual({ people: [] });
+  const hit = { name: 'Fixture', field: 'likes', value: 'medium roast espresso', type: 'typo', score: 1 };
+  for (const term of ['espressso', 'espreso', 'Expresso', 'roast espressso']) {
+    expect(json('query', term, '--fuzzy')).toEqual({ people: [hit] });
+  }
+  const human = run('query', 'espressso', '--fuzzy').stdout;
+  expect(human).toContain('typo');
+  expect(human).toContain('likes');
+  expect(human).toContain('medium roast espresso');
+  expect(human).not.toContain('strong perfume');
+});
+
+it('joins complete tokens across spaces and hyphens in either direction', () => {
+  json('person', 'add', 'Fixture');
+  json('gift', 'add', 'Fixture', 'ceramic coffee mug');
+  json('size', 'add', 'Fixture', 'linen-shirts', 'EU 41');
+  json('trip', 'add', 'Fixture', 'railway');
+  expect(json('query', 'coffeemug')).toEqual({ people: [] });
+  for (const [term, field, value] of [
+    ['coffeemug', 'gifts.item', 'ceramic coffee mug'],
+    ['Coffee-Mug', 'gifts.item', 'ceramic coffee mug'],
+    ['linen shirts', 'sizes.item', 'linen-shirts'],
+    ['EU41', 'sizes.size', 'EU 41'],
+    ['rail way', 'trips', 'railway'],
+  ] as const) {
+    expect(json('query', term, '--fuzzy')).toEqual({
+      people: [{ name: 'Fixture', field, value, type: 'token', score: 2 }],
+    });
+  }
+});
+
+it('ranks each person once by best match, then name, before limiting', () => {
+  for (const name of ['Z', 'C', 'B', 'A']) json('person', 'add', name);
+  json('like', 'add', 'A', 'peenuts');
+  json('rule', 'add', 'B', 'no pea-nuts');
+  json('like', 'add', 'C', 'peenuts');
+  json('rule', 'add', 'C', 'no peanuts');
+  json('trip', 'add', 'C', 'Peanuts Cafe');
+  json('dislike', 'add', 'Z', 'peanuts');
+  const people = [
+    { name: 'C', field: 'rules', value: 'no peanuts', type: 'exact', score: 3 },
+    { name: 'Z', field: 'dislikes', value: 'peanuts', type: 'exact', score: 3 },
+    { name: 'B', field: 'rules', value: 'no pea-nuts', type: 'token', score: 2 },
+    { name: 'A', field: 'likes', value: 'peenuts', type: 'typo', score: 1 },
+  ];
+  expect(json('query', 'PEANUTS', '--fuzzy')).toEqual({ people });
+  expect(json('query', 'PEANUTS', '--limit', '2', '--fuzzy')).toEqual({ people: people.slice(0, 2) });
+  expect(json('query', 'PEANUTS', '--limit', '1')).toEqual({ people: [json('show', 'C').person] });
+});
+
+it('rejects short or distant typos, partial tokens, cross-entry joins and synonyms', () => {
+  json('person', 'add', 'Fixture');
+  json('trip', 'add', 'Fixture', 'Oslo by train');
+  json('like', 'add', 'Fixture', 'coffee mug');
+  json('like', 'add', 'Fixture', 'espresso');
+  json('size', 'add', 'Fixture', 'shoes', 'EU 41');
+  json('dislike', 'add', 'Fixture', 'strong perfume');
+  expect(json('query', 'trayn', '--fuzzy').people[0].type).toBe('typo');
+  for (const term of [
+    'Osla', 'Osloo', 'tran', 'exprxsso', 'feemug', 'mugespresso', 'coffee/mug', 'EU 42',
+    'strung perfuma', 'helicopter', 'fragrance',
+  ]) {
+    expect(json('query', term, '--fuzzy')).toEqual({ people: [] });
+  }
+});
+
+it('rejects invalid or duplicate query options', () => {
+  for (const args of [
+    ['--limit'], ['--limit', '0'], ['--limit', '-1'], ['--limit', '1.5'], ['--limit', '1e2'],
+    ['--limit', '9007199254740992'], ['--limit', '1', '--limit', '2'], ['--fuzzy', '--fuzzy'],
+  ]) failure(2, 'usage', 'query', 'term', ...args);
 });
 
 it('updates and deletes rules, trips and sized gifts only for the selected person', () => {
