@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { EXIT_RUNTIME, EXIT_USAGE } from '../core/exit';
 import { writeToolFailure, writeToolSuccess, type ToolModule } from '../core/tool';
-import { edit, initialize, list, NotFound, openNotebook, query, show, type Edit } from './notebook';
+import { edit, fuzzyQuery, initialize, list, NotFound, openNotebook, query, show, type Edit } from './notebook';
 
 const help = `rolodex
 Keep a local notebook about people.
@@ -28,32 +28,52 @@ Commands
   trip add <person> <name>
   trip update <person> <name> <new-name>
   trip delete <person> <name>
-  query <text>
+  query <text> [--fuzzy] [--limit <n>]
   -h, --help
 
 Use exact names and entry text for edits. Deleting a person removes their entries.
 Query matches a literal substring in any field, ignoring case.
+  --fuzzy      Show each person's best match. Rank exact (3), joined tokens (2),
+               then one typo (1) in a word of at least five letters.
+               Join adjacent words across spaces or hyphens. Break ties by name.
+  --limit <n>  Return at most n people. Use a positive integer.
 
 --json data
   person list  { people: [{ name }] }
   show         { person: Notebook }
   query        { people: [Notebook] }
+  query --fuzzy { people: [{ name, field, value, type, score }] }
   writes       { person: { name } }
   help         { usage }
   Notebook     { name, likes: [string], dislikes: [string], rules: [string],
                  sizes: [{ item, size }], gifts: [{ item, size }], trips: [string] }
   Names, items and sizes are strings. A gift without a recorded size has size null.
-  People and entries sort by name or text. Empty lists are [].
+  Unranked results sort by name or text. Empty lists are [].
 `;
 
 class Usage extends Error {}
 
-type Command = Edit | { kind: 'list' } | { kind: 'show' | 'query'; value: string };
+type Command = Edit | { kind: 'list' } | { kind: 'show'; value: string }
+  | { kind: 'query'; value: string; fuzzy: boolean; limit: number | undefined };
 
 function parse(argv: string[]): Command {
   const args = argv.filter((arg) => arg !== '--json').map((arg) => arg.trim());
   if (args.some((arg) => !arg)) throw new Usage('expected non-empty arguments');
   const [kind, action] = args;
+  if (kind === 'query') {
+    let limit: number | undefined;
+    const index = args.indexOf('--limit');
+    if (index !== -1) {
+      const raw = args.splice(index, 2)[1] ?? '';
+      limit = Number(raw);
+      if (!/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(limit)) throw new Usage('expected a positive limit');
+    }
+    const fuzzy = args.indexOf('--fuzzy');
+    if (fuzzy !== -1) args.splice(fuzzy, 1);
+    const value = args[1];
+    if (args.length !== 2 || !value || value.startsWith('-')) throw new Usage('invalid query arguments');
+    return { kind, value, fuzzy: fuzzy !== -1, limit };
+  }
   let size = null;
   if (kind === 'gift' && (action === 'add' || action === 'update') && args.at(-2) === '--size') {
     size = args.splice(-2)[1]!;
@@ -62,7 +82,7 @@ function parse(argv: string[]): Command {
   if (args.some((arg) => arg.startsWith('-'))) throw new Usage('unexpected option');
   if (args.length === 2 && action) {
     if (kind === 'person' && action === 'list') return { kind: 'list' };
-    if (kind === 'show' || kind === 'query') return { kind, value: action };
+    if (kind === 'show') return { kind, value: action };
   }
   if (action !== 'add' && action !== 'update' && action !== 'delete') throw new Usage('invalid command or arguments');
   if (kind === 'person' || kind === 'rule' || kind === 'trip' || kind === 'gift') {
@@ -103,7 +123,13 @@ function execute(db: DatabaseSync, command: Command) {
     const person = show(db, command.value);
     return { data: { person }, human: format(person) };
   }
-  const people = query(db, command.value);
+  if (command.fuzzy) {
+    const people = fuzzyQuery(db, command.value, command.limit);
+    const human = people.map(({ name, field, value, type, score }) =>
+      `${name} [${type} ${score}] ${field}: ${value}`).join('\n');
+    return { data: { people }, human };
+  }
+  const people = query(db, command.value, command.limit);
   return { data: { people }, human: people.map(format).join('\n\n') };
 }
 
