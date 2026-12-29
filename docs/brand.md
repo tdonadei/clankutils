@@ -4,7 +4,7 @@
 
 `clankutils` is a local-first Unix toolkit for AI assistants. The shared CLI ships `list` and `doctor`. **All ten subtools are planned.** Keep the status visible when a card leaves this page. The [roadmap](roadmap.md) defines the scope of each tool.
 
-![Ten planned tools in catalog order. The top row shows preflight, watch, index, taste and board. The bottom row shows media, books, sessions, eval and meter.](../assets/brand/tool-sheet.png)
+![Ten planned tools in catalog order. The top row shows preflight, watch, index, rolodex and board. The bottom row shows media, books, sessions, eval and meter.](../assets/brand/tool-sheet.png)
 
 ## The workshop
 
@@ -44,7 +44,7 @@ The number gives the catalog position. Each card carries its own planned status 
 | 01 | [preflight](../assets/brand/cards/preflight.svg) | Coral `#FF7F56` | Propeller pilot saluting under raised goggles | Check files before publishing. |
 | 02 | [watch](../assets/brand/cards/watch.svg) | Lime `#C3EA55` | Startled alarm clock cupping one ear | Spot changes on the web. |
 | 03 | [index](../assets/brand/cards/index.svg) | Cornflower `#7AACFF` | Filing cabinet with a fan of folders, pointing right | Search local files and PDFs. |
-| 04 | [taste](../assets/brand/cards/taste.svg) | Rose `#FF94CA` | Dancing teapot with a glove to its cheek | Remember food preferences. |
+| 04 | [rolodex](../assets/brand/cards/taste.svg) | Rose `#FF94CA` | Dancing teapot with a glove to its cheek | Notebook for people: likes, diets, sizes, gifts, trips. |
 | 05 | [board](../assets/brand/cards/board.svg) | Violet `#BEA2FF` | Portable television giving a thumbs-up | Track shared tasks on one VM. |
 | 06 | [media](../assets/brand/cards/media.svg) | Sunflower `#FFD34F` | Twin-reel projector marching left | Resize images and convert files. |
 | 07 | [books](../assets/brand/cards/books.svg) | Mint `#5DD9BA` | Spectacled cash register pondering a receipt | File receipts and statements. |

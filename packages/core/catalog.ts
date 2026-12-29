@@ -12,7 +12,7 @@ export const TOOL_NAMES = [
   'preflight',
   'watch',
   'index',
-  'taste',
+  'rolodex',
   'board',
   'media',
   'books',
@@ -46,11 +46,11 @@ export const TOOLS: ToolMeta[] = [
     aliases: [],
   },
   {
-    name: 'taste',
+    name: 'rolodex',
     phase: 2,
     status: 'planned',
-    summary: 'Local SQLite people, dietary rules, places, trips, gifts, and sizes graph',
-    aliases: ['graph'],
+    summary: 'Local SQLite notebook of people: likes, dislikes, dietary rules, clothing sizes, gift ideas, and trips',
+    aliases: [],
   },
   {
     name: 'board',

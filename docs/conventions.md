@@ -16,7 +16,7 @@ When a subtool ships, install a standalone symlink:
 - `clank-preflight`
 - `clank-watch`
 - `clank-index`
-- `clank-taste`
+- `clank-rolodex`
 - `clank-board`
 - `clank-media`
 - `clank-books`
@@ -25,8 +25,6 @@ When a subtool ships, install a standalone symlink:
 - `clank-meter`
 
 Each symlink runs the same dispatcher with the tool name preselected. `clank <tool> ...` remains valid.
-
-`taste` may also answer to `graph` as an alias. The catalog name stays `taste`.
 
 ## JSON envelope
 
@@ -79,7 +77,7 @@ $CLANKUTILS_HOME/
   preflight/
   watch/watch.db
   index/index.db
-  taste/taste.db
+  rolodex/rolodex.db
   board/board.db
   books/books.db
   sessions/

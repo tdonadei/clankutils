@@ -51,7 +51,7 @@ All ten subtools are planned. This repo currently ships the shared core, `list`,
 | `preflight` | 1 | DLP secret and PII scan, parallel 404 link check, em-dash and style lint, X 280-char lint, image KB and dimension check | Planned |
 | `watch` | 1 | Local SQLite web, JSON, and RSS diff watcher with `--changed-only --json` | Planned |
 | `index` | 1 | Local workspace and PDF FTS5 search with ranked snippets and line numbers | Planned |
-| `taste` | 2 | Local SQLite people, dietary rules, places, trips, gifts, and sizes graph | Planned |
+| `rolodex` | 2 | Local SQLite notebook of people: likes, dislikes, dietary rules, clothing sizes, gift ideas, and trips | Planned |
 | `board` | 2 | Local SQLite shared-VM team state, checklists, digests, and artifact bus | Planned |
 | `media` | 2 | Deterministic WebP and resize to a target KB, PDF to PNG, contact sheets, keyframes, HTML to PNG templates | Planned |
 | `books` | 3 | Local SQLite finance and receipt warehouse from bank CSVs, PDF statements, and receipts | Planned |
