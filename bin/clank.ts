@@ -7,6 +7,7 @@ import {
   EXIT_USAGE,
   TOOLS,
   VERSION,
+  exitAfterFlush,
   failure,
   findToolModule,
   resolveHome,
@@ -267,5 +268,5 @@ function isDirectRun(): boolean {
 
 if (isDirectRun()) {
   const code = await main();
-  process.exit(code);
+  await exitAfterFlush(code);
 }
