@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/tdonadei/clankutils/actions/workflows/verify.yml"><img src="assets/brand/badges/ci.svg" alt="CI · verify workflow"></a>
+  <a href="https://github.com/tdonadei/clankutils/actions/workflows/verify.yml"><img src="https://github.com/tdonadei/clankutils/actions/workflows/verify.yml/badge.svg?branch=main" alt="CI on main"></a>
   <a href="LICENSE"><img src="assets/brand/badges/license.svg" alt="MIT license"></a>
   <a href="#how-agents-install-it"><img src="assets/brand/badges/node.svg" alt="Node.js 24 or newer"></a>
 </p>
@@ -85,7 +85,13 @@ date,amount,description
 CSV
 ```
 
-### <img align="right" width="15%" src="assets/brand/cards/preflight.svg" alt="A propeller pilot salutes"> [preflight](docs/tools/preflight.md)
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/brand/cards/preflight.svg" width="100%">
+  <img align="right" width="30%" src="assets/brand/cards/preflight.svg" alt="A propeller pilot salutes">
+</picture>
+&nbsp;
+
+### [preflight](docs/tools/preflight.md)
 
 Catch a stray token or email address before sharing a folder.
 
@@ -94,9 +100,15 @@ clank preflight scan docs/tools
 # scan  files 10  findings 0
 ```
 
-<br clear="right">
+<br clear="right"><br>
 
-### <img align="right" width="15%" src="assets/brand/cards/watch.svg" alt="An alarm clock cups one ear"> [watch](docs/tools/watch.md)
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/brand/cards/watch.svg" width="100%">
+  <img align="right" width="30%" src="assets/brand/cards/watch.svg" alt="An alarm clock cups one ear">
+</picture>
+&nbsp;
+
+### [watch](docs/tools/watch.md)
 
 Save a page, JSON endpoint or RSS feed to spot changes between checks.
 
@@ -105,9 +117,15 @@ clank watch add https://www.amtrak.com/
 # 1 auto https://www.amtrak.com/
 ```
 
-<br clear="right">
+<br clear="right"><br>
 
-### <img align="right" width="15%" src="assets/brand/cards/index.svg" alt="A filing cabinet points the way"> [index](docs/tools/index.md)
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/brand/cards/index.svg" width="100%">
+  <img align="right" width="30%" src="assets/brand/cards/index.svg" alt="A filing cabinet points the way">
+</picture>
+&nbsp;
+
+### [index](docs/tools/index.md)
 
 Find the exact line in a local file or PDF without rereading the whole folder.
 
@@ -117,9 +135,15 @@ clank index search "train fare"
 # …/books.md:30: …Train fare -4.50…
 ```
 
-<br clear="right">
+<br clear="right"><br>
 
-### <img align="right" width="15%" src="assets/brand/cards/rolodex.svg" alt="A rotary file holds up a contact card"> [rolodex](docs/tools/rolodex.md)
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/brand/cards/rolodex.svg" width="100%">
+  <img align="right" width="30%" src="assets/brand/cards/rolodex.svg" alt="A rotary file holds up a contact card">
+</picture>
+&nbsp;
+
+### [rolodex](docs/tools/rolodex.md)
 
 Look up a dinner guest’s dietary restrictions before suggesting a restaurant.
 
@@ -130,9 +154,15 @@ clank rolodex query peanuts --fuzzy
 # Mina [exact 3] rules: no peanuts
 ```
 
-<br clear="right">
+<br clear="right"><br>
 
-### <img align="right" width="15%" src="assets/brand/cards/board.svg" alt="A portable television gives a thumbs-up"> [board](docs/tools/board.md)
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/brand/cards/board.svg" width="100%">
+  <img align="right" width="30%" src="assets/brand/cards/board.svg" alt="A portable television gives a thumbs-up">
+</picture>
+&nbsp;
+
+### [board](docs/tools/board.md)
 
 Leave a short handoff so the next session knows which booking is still open.
 
@@ -143,9 +173,15 @@ clank board digest latest
 # Train booked. Find a hotel.
 ```
 
-<br clear="right">
+<br clear="right"><br>
 
-### <img align="right" width="15%" src="assets/brand/cards/media.svg" alt="A twin-reel projector marches along"> [media](docs/tools/media.md)
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/brand/cards/media.svg" width="100%">
+  <img align="right" width="30%" src="assets/brand/cards/media.svg" alt="A twin-reel projector marches along">
+</picture>
+&nbsp;
+
+### [media](docs/tools/media.md)
 
 Use FFmpeg with `libwebp` to fit an image under an attachment limit at its original dimensions.
 
@@ -156,9 +192,15 @@ clank media webp --target-kb 100 \
 # …/banner.webp
 ```
 
-<br clear="right">
+<br clear="right"><br>
 
-### <img align="right" width="15%" src="assets/brand/cards/books.svg" alt="A bespectacled cash register reads a receipt"> [books](docs/tools/books.md)
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/brand/cards/books.svg" width="100%">
+  <img align="right" width="30%" src="assets/brand/cards/books.svg" alt="A bespectacled cash register reads a receipt">
+</picture>
+&nbsp;
+
+### [books](docs/tools/books.md)
 
 File a bank statement and check which expenses still need receipts.
 
@@ -169,9 +211,15 @@ clank books report
 # Receipts  0/1 covering 0.00
 ```
 
-<br clear="right">
+<br clear="right"><br>
 
-### <img align="right" width="15%" src="assets/brand/cards/sessions.svg" alt="A padlock waves mid-stride"> [sessions](docs/tools/sessions.md)
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/brand/cards/sessions.svg" width="100%">
+  <img align="right" width="30%" src="assets/brand/cards/sessions.svg" alt="A padlock waves mid-stride">
+</picture>
+&nbsp;
+
+### [sessions](docs/tools/sessions.md)
 
 Find local browser profiles and flag stale cookies before starting a task that needs a login.
 
@@ -181,9 +229,15 @@ clank sessions list
 # chromium  missing
 ```
 
-<br clear="right">
+<br clear="right"><br>
 
-### <img align="right" width="15%" src="assets/brand/cards/eval.svg" alt="A bubbling flask raises one finger"> [eval](docs/tools/eval.md)
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/brand/cards/eval.svg" width="100%">
+  <img align="right" width="30%" src="assets/brand/cards/eval.svg" alt="A bubbling flask raises one finger">
+</picture>
+&nbsp;
+
+### [eval](docs/tools/eval.md)
 
 Replay a trusted command to catch changes in its output or exit code.
 
@@ -193,9 +247,15 @@ clank eval run catalog
 # pass catalog
 ```
 
-<br clear="right">
+<br clear="right"><br>
 
-### <img align="right" width="15%" src="assets/brand/cards/meter.svg" alt="A dial gauge flexes both arms"> [meter](docs/tools/meter.md)
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/brand/cards/meter.svg" width="100%">
+  <img align="right" width="30%" src="assets/brand/cards/meter.svg" alt="A dial gauge flexes both arms">
+</picture>
+&nbsp;
+
+### [meter](docs/tools/meter.md)
 
 Spot a routine that keeps running without finding anything new.
 
@@ -206,7 +266,7 @@ clank meter report
 # fares  …  nochange 1 (100%)
 ```
 
-<br clear="right">
+<br clear="right"><br>
 
 **What stays local?** The tour runs offline. When you ask watch to check saved targets or preflight to check links (`links` or `all`), the VM makes HTTP requests. Use trusted targets and files.
 

@@ -24,7 +24,7 @@ Use the face alone at small sizes. The square mark drops the corner rivets. Leav
 
 ### README artwork
 
-The [wide banner](../assets/brand/readme.svg) pairs the original wordmark and full figure at 1600 × 368. In dark mode the wordmark switches to Bone on Lampblack. At 480 px and below the README uses the original two-line banner. The [badges](../assets/brand/badges/) use outlined DM Mono Medium. The CI badge links to the verify workflow so readers can check its current status.
+The [wide banner](../assets/brand/readme.svg) pairs the original wordmark and full figure at 1600 × 368. In dark mode the wordmark switches to Bone on Lampblack. At 480 px and below the README uses the original two-line banner. The [license and Node badges](../assets/brand/badges/) use outlined DM Mono Medium. GitHub Actions supplies the live status of the `verify` workflow on `main`.
 
 The tour uses the card masters directly. Its [overview](../assets/brand/tool-sheet.webp) is a 1600 px export of the ten-card sheet. After updating the sheet PNG, regenerate the WebP with ImageMagick.
 
