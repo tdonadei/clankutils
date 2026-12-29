@@ -1,0 +1,36 @@
+{
+  "name": "clankutils",
+  "version": "0.1.0",
+  "description": "Modular local-VM CLI toolkit for AI assistants",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "clank": "./dist/clank.mjs",
+    "clankutils": "./dist/clank.mjs"
+  },
+  "files": [
+    "dist",
+    "assets",
+    "docs",
+    "scripts/install.sh",
+    "AGENTS.md",
+    "SKILL.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "node scripts/build.ts",
+    "verify": "npm run typecheck && npm test && npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.4",
+    "esbuild": "^0.27.2",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}
