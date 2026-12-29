@@ -1,9 +1,11 @@
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { failure } from '../core/envelope';
+import { EXIT_CHECK, EXIT_RUNTIME } from '../core/exit';
 import { DEFAULT_BUSY_TIMEOUT_MS, openSqlite } from '../core/sqlite';
 import type { ToolModule } from '../core/tool';
 import { writeToolFailure, writeToolSuccess } from '../core/tool';
-import { check, CheckError } from './check';
+import { check } from './check';
 
 async function openWatch(home: string) {
   const file = path.join(home, 'watch', 'watch.db');
@@ -30,7 +32,9 @@ const usage = `Compare web pages, JSON endpoints and RSS feeds.
   clank watch --help [--json]
 
 Use HTTP or HTTPS URLs. RSS checks require python3.
-Check reports new, unchanged or changed. --changed-only omits new and unchanged targets.
+Check up to four URLs at once. Compare HTML text and raw JSON, RSS or plain text.
+--changed-only shows changed and error results. Save successful snapshots.
+Exit 0 on success, 3 on partial results, 1 if all fail or storage fails, 2 on usage.
 
 JSON success contains ok, tool, data and meta.duration_ms.
 Failure contains ok: false and error { code, message, hint }.
@@ -39,8 +43,11 @@ Data by command
   add     { target: { id, url, kind, created_at } }
   remove  { id, removed }
   list    { targets: [target] }
-  check   { results: [{ id, url, status, hash, diff? }] }
-          Changed targets include diff { offset_bytes, removed_bytes, added_bytes }.
+  check   { results: [{ id, url, status, hash?, diff?, error? }] }
+          new, unchanged and changed include hash.
+          changed includes diff { offset_bytes, removed_bytes, added_bytes, preview }.
+          error includes error { code, message, hint }. Exit 3 keeps ok: true.
+          If all fail, read data.results alongside the runtime error.
   help    { usage }
 `;
 
@@ -99,7 +106,8 @@ export const tool: ToolModule = {
           target_id INTEGER PRIMARY KEY REFERENCES targets(id) ON DELETE CASCADE,
           fetched_at TEXT NOT NULL,
           hash TEXT NOT NULL,
-          body TEXT NOT NULL
+          body TEXT NOT NULL,
+          snapshot_kind TEXT
         );
       `);
       if (command === 'add') {
@@ -119,14 +127,33 @@ export const tool: ToolModule = {
         const lines = targets.map(t => `${t.id} ${t.kind} ${t.url}`);
         return ok({ targets }, lines.join('\n') || 'No targets');
       }
-      const results = await check(db, value === '--changed-only');
-      const lines = results.map(({ id, url, status, diff }) => {
-        const summary = diff ? ` at byte ${diff.offset_bytes} (-${diff.removed_bytes} +${diff.added_bytes} bytes)` : '';
-        return `${id} ${status} ${url}${summary}`;
+      const checked = await check(db);
+      const errors = checked.filter(r => r.status === 'error');
+      const results = value ? checked.filter(r => r.status === 'changed' || r.status === 'error') : checked;
+      const lines = results.map(result => {
+        const { id, url, status } = result;
+        const label = `${id} ${status} ${url}`;
+        if (status === 'error') return `${label} [${result.error.code}] ${result.error.message}\n  ${result.error.hint}`;
+        if (status !== 'changed') return label;
+        const { offset_bytes, removed_bytes, added_bytes, preview } = result.diff;
+        return [`${label} at byte ${offset_bytes} (-${removed_bytes} +${added_bytes} bytes)`, ...preview].join('\n');
       });
-      return ok({ results }, lines.join('\n') || (value ? 'No changes' : 'No targets'));
-    } catch (error) {
-      if (error instanceof CheckError) return writeToolFailure(ctx, 'runtime', error.message, error.hint, 1);
+      const human = lines.join('\n') || (value ? 'No changes' : 'No targets');
+      if (errors.length && errors.length === checked.length) {
+        // Keep the runtime error envelope for existing clients and expose all failures.
+        const { id, error } = errors[0]!;
+        const message = errors.length === 1 ? `target ${id}: ${error.message}` : `All ${errors.length} targets failed`;
+        if (ctx.json) {
+          const report = { ...failure('runtime', message, error.hint), data: { results } };
+          ctx.io.stdout(`${JSON.stringify(report, null, 2)}\n`);
+        } else {
+          ctx.io.stderr(`${human}\n`);
+        }
+        return { exitCode: EXIT_RUNTIME };
+      }
+      const output = ok({ results }, human);
+      return errors.length ? { exitCode: EXIT_CHECK } : output;
+    } catch {
       return writeToolFailure(ctx, 'runtime', 'Cannot use watch database', 'Check CLANKUTILS_HOME and retry', 1);
     } finally {
       db?.close();
