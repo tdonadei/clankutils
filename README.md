@@ -1,12 +1,8 @@
 <p align="center">
-  <img src="assets/clankutils-banner.png" alt="clankutils banner: Local-first Unix utilities for AI assistants" width="1280" />
+  <img src="assets/clankutils-banner.png" alt="clankutils: Local-first Unix utilities for AI assistants; illustrated Clank mascot holding a wrench" width="1280" />
 </p>
 
 # clankutils
-
-<p>
-  <img src="assets/clankutils-logo.png" alt="Clank, the clankutils mascot" width="96" />
-</p>
 
 `clankutils` is a public, MIT-licensed, modular CLI toolkit for personal AI assistants. It runs 100% inside the assistant's own Linux VM. State lives on the local filesystem. Cloudflare and other external hosts stay out of the loop.
 
@@ -67,7 +63,7 @@ All ten subtools are planned. This repo currently ships the shared core, `list`,
 
 - [Roadmap](docs/roadmap.md): one-PR scopes, subcommands, state, and acceptance criteria
 - [Conventions](docs/conventions.md): CLI names, `--json` envelope, `CLANKUTILS_HOME`, exit codes, optional MCP
-- [Brand](docs/brand.md): palette, type, mascot cards, and voice
+- [Brand](docs/brand.md): visual identity, mascot, ten-tool card system, and voice
 - [AGENTS.md](AGENTS.md): guided install and engineering rules
 - [SKILL.md](SKILL.md): root install skill for assistants
 
