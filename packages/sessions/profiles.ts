@@ -4,7 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { openSqlite } from '../core/sqlite';
 
-type Profile = { browser: string; name: string; dir: string; explicit: boolean };
+type Profile = { browser: string; name: string; dir: string; automaticRoot: string | undefined };
 
 function searchRoots(dirs: string[]) {
   if (!dirs.length) {
@@ -44,10 +44,9 @@ function scanRoot(root: string, selected: Set<string>) {
     return 'unreadable';
   }
   const direct = children.filter(isProfile);
-  if (direct.length) return [{ root, names: direct }];
+  const groups = direct.length ? [{ root, names: direct }] : [];
 
   // Only try one level of real directories. Explicit children keep their own labels.
-  const nested: { root: string; names: string[] }[] = [];
   let reason = 'no_profiles';
   for (const child of children) {
     const dir = path.join(root, child);
@@ -56,12 +55,12 @@ function scanRoot(root: string, selected: Set<string>) {
       if (!lstat(path.join(dir, 'Default'))?.isDirectory() &&
           !lstat(path.join(dir, 'Local State'))?.isFile()) continue;
       const names = directories(dir).filter(isProfile);
-      if (names.length) nested.push({ root: dir, names });
+      if (names.length) groups.push({ root: dir, names });
     } catch {
       reason = 'unreadable';
     }
   }
-  return nested.length ? nested : reason;
+  return groups.length ? groups : reason;
 }
 
 export function profiles(dirs: string[], filter?: string) {
@@ -76,11 +75,13 @@ export function profiles(dirs: string[], filter?: string) {
       continue;
     }
     const before = found.length;
-    for (const [i, group] of groups.entries()) {
-      const label = groups.length === 1 ? browser : `${browser}.${i + 1}`;
+    const automaticRoot = dirs.length ? undefined : root;
+    let childNumber = 1;
+    for (const group of groups) {
+      const label = group.root === root || groups.length === 1 ? browser : `${browser}.${childNumber++}`;
       for (const name of group.names) {
         if (filter && name !== filter) continue;
-        found.push({ browser: label, name, dir: path.join(group.root, name), explicit: dirs.length > 0 });
+        found.push({ browser: label, name, dir: path.join(group.root, name), automaticRoot });
       }
     }
     if (found.length === before) roots.push({ browser, reason: 'no_match' });
@@ -136,7 +137,7 @@ function sample(file: string, now: number) {
   }
 }
 
-export function check({ browser, name, dir, explicit }: Profile, now: number) {
+export function check({ browser, name, dir, automaticRoot }: Profile, now: number) {
   let lastWrite = fs.lstatSync(dir).mtimeMs;
   let store: string | null = null;
   let cookies: ReturnType<typeof sample> | null = null;
@@ -153,7 +154,7 @@ export function check({ browser, name, dir, explicit }: Profile, now: number) {
       if (entry.isSymbolicLink()) {
         // Resolve only the store so SQLite journal checks use the target directory.
         file = fs.realpathSync.native(file);
-        if (!explicit && !file.startsWith(fs.realpathSync.native(path.dirname(dir)) + path.sep)) {
+        if (automaticRoot && !file.startsWith(fs.realpathSync.native(automaticRoot) + path.sep)) {
           throw new Error('external store');
         }
       }

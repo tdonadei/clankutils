@@ -162,7 +162,33 @@ it('finds a nested Default once and gives explicitly selected roots their own la
   expect(json(0, 'doctor', ...roots)).toEqual({ profiles: 1, readable_stores: 1, stale_profiles: 0 });
 });
 
-it('limits fallback to one level of real user-data directories with Default or Local State', () => {
+it('keeps direct and nested Default profiles that share a cookie store', () => {
+  const root = path.join(config, 'chromium');
+  store(path.join(root, 'Default'), [future]).close();
+  const fork = path.join(root, 'Fork-10');
+  fs.mkdirSync(path.join(fork, 'Default'), { recursive: true });
+  fs.symlinkSync('../../Default/Cookies', path.join(fork, 'Default', 'Cookies'));
+
+  const args = ['--root', '~/.config/chromium'];
+  expect(json(0, 'list', ...args).profiles).toEqual([
+    { browser: 'root-1', name: 'Default' },
+    { browser: 'root-1.1', name: 'Default' },
+  ]);
+  expect(json(0, 'check', ...args, '--profile', 'Default').profiles).toMatchObject([
+    { browser: 'root-1', status: 'ok', cookies: { sampled: 1 } },
+    { browser: 'root-1.1', status: 'ok', cookies: { sampled: 1 } },
+  ]);
+  const overlap = [...args, '--root', root, '--root', fork];
+  expect(json(0, 'list', ...overlap).profiles).toEqual([
+    { browser: 'root-1', name: 'Default' },
+    { browser: 'root-2', name: 'Default' },
+  ]);
+  const counts = { profiles: 2, readable_stores: 2, stale_profiles: 0 };
+  expect(json(0, 'doctor', ...overlap)).toEqual(counts);
+  expect(json(0, 'doctor')).toEqual(counts);
+});
+
+it('limits discovery to one level of real user-data directories with Default or Local State', () => {
   const root = path.join(config, 'chromium');
   profile('Default', 'chromium/fixture-marker-a');
   const second = profile('Profile 2', 'chromium/fixture-marker-b');
@@ -174,12 +200,13 @@ it('limits fallback to one level of real user-data directories with Default or L
   fs.symlinkSync(root, path.join(root, 'loop'));
   fs.symlinkSync(outside, path.join(root, 'unmarked', 'Default'));
   fs.symlinkSync(path.join(second, '..', 'Local State'), path.join(root, 'unmarked', 'Local State'));
-  expect(json(0, 'list').profiles).toEqual([
+  const nested = [
     { browser: 'chromium.1', name: 'Default' },
     { browser: 'chromium.2', name: 'Profile 2' },
-  ]);
+  ];
+  expect(json(0, 'list').profiles).toEqual(nested);
   profile('Profile 4');
-  expect(json(0, 'list').profiles).toEqual([{ browser: 'chromium', name: 'Profile 4' }]);
+  expect(json(0, 'list').profiles).toEqual([{ browser: 'chromium', name: 'Profile 4' }, ...nested]);
 });
 
 it('rejects empty environment path entries without treating them as the working directory', () => {

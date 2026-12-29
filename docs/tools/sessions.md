@@ -12,12 +12,12 @@ clank sessions doctor --json
 
 ## Profile directories
 
-Each root normally contains `Default` or `Profile <number>` directories. If a
-root has neither, sessions checks its immediate child directories for a
-`Default` directory or a `Local State` file. This finds layouts such as
-`Fork-10/Default` without reading `Local State` or searching deeper. Discovery
-skips symlinks. Use `--profile` to check a directory name across all selected
-roots. Without a filter, `check` inspects every listed profile.
+Sessions looks for `Default` and `Profile <number>` directories in each root
+and in its immediate children that contain a `Default` directory or a
+`Local State` file. It finds both `Default` and `Fork-10/Default` even when
+they share a cookie store. Discovery skips symlinks, never reads `Local State`
+and stops after one level. Use `--profile` to check a directory name across
+all selected roots. Without a filter, `check` inspects every listed profile.
 
 ```sh
 clank sessions list --root ~/chrome-profile
@@ -35,10 +35,11 @@ All three commands use the first applicable rule.
 
 Leading `~/` expands to the home directory. Relative paths start in the current
 directory. Duplicate paths count once. Custom roots appear in the `browser` field
-as `root-1`, `root-2`, etc. in input order to keep paths private. Multiple
-matching child directories get numbered suffixes such as `root-1.1` and
-`root-1.2`. A child selected separately keeps its own root label and is checked
-once. Missing or symlinked roots never trigger a search of the defaults.
+as `root-1`, `root-2`, etc. in input order to keep paths private. Direct profiles
+keep the root label. Child directories get numbered suffixes such as `root-1.1`
+and `root-1.2` when there are multiple matching children or direct profiles.
+A child selected separately keeps its own root label and is checked once.
+Missing or symlinked roots never trigger a search of the defaults.
 
 ## No profiles found
 
@@ -62,8 +63,9 @@ JSON. Each root has a private `browser` label and a `reason`.
 ## Health reports
 
 `check` looks for `Network/Cookies` first, then `Cookies`. Either file may be a
-symlink to a regular file. Only roots selected by `--root` or
-`CLANKUTILS_SESSIONS_ROOT` allow a target outside the user-data directory.
+symlink to a regular file. Automatic discovery limits targets to the browser
+root, including its direct and nested profiles. Only roots selected by
+`--root` or `CLANKUTILS_SESSIONS_ROOT` allow a target outside that root.
 Checks use the target's modification time and SQLite journals. Dangling or
 looping links, linked `Network` directories and linked journals are unreadable.
 

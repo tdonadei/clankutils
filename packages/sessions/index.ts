@@ -15,7 +15,7 @@ const usage = `Check local Chromium and Google Chrome profiles.
   clank sessions doctor [--root <dir>]... [--json]
 
 Repeat --root for user-data directories containing Default or "Profile 1".
-If none are present, try one level of directories with Default or Local State.
+Also check immediate child directories with Default or Local State.
 Roots override CLANKUTILS_SESSIONS_ROOT (colon-separated paths). With neither,
 search chromium and google-chrome under XDG_CONFIG_HOME or ~/.config.
 Custom roots appear as root-1, root-2, etc. --profile matches across roots.
