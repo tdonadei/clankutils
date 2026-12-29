@@ -24,10 +24,15 @@ function entropy(value: string): number {
   return bits;
 }
 
+// Match complete base64 digests before a slash can split one into token candidates.
+const integrityDigest = /(?<![\w+-])(?:sha256-[a-z0-9+/]{43}=?|sha384-[a-z0-9+/]{64}|sha512-[a-z0-9+/]{86}(?:==)?)(?![\w+/=-])/gi;
+const identifierPart = /^(?:[A-Z]?[a-z]+|[A-Z]+)\d{0,4}$|^\d{1,4}$/;
+
 function hasOpaqueValue(text: string): boolean {
-  for (const [value] of text.matchAll(/[\w+-]{24,}/g)) {
+  for (const [value] of text.replace(integrityDigest, ' ').matchAll(/[\w+-]{24,}/g)) {
     // Avoid treating ordinary URL slugs and snake_case names as opaque values.
     if (/[-_]/.test(value) && !(/[a-z]/.test(value) && /[A-Z]/.test(value))) continue;
+    if (value.includes('-') && value.split('-').every(part => identifierPart.test(part))) continue;
     if (entropy(value) >= (/\d.*\d/.test(value) ? 3.8 : 4.3)) return true;
   }
   return false;

@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -102,6 +103,42 @@ it('ignores prose, variable references, type annotations and plain ten-digit int
     'const count = 2025550142;',
   ].join('\n'));
   expect(await json(0, 'scan', input)).toMatchObject({ files: 2, findings: [] });
+});
+
+function integrity(algorithm: string) {
+  return algorithm + '-' + createHash(algorithm).update('sample artifact 1').digest('base64');
+}
+
+it('ignores SHA-256, SHA-384 and SHA-512 integrity digests including base64 slashes', async () => {
+  const digests = ['sha256', 'sha384', 'sha512'].map(integrity);
+  const file = fixture('package-lock.json', JSON.stringify({ integrity: digests.join(' ') }));
+  expect(await json(0, 'scan', file)).toMatchObject({ files: 1, findings: [] });
+});
+
+it('ignores hyphenated header names with numbered segments', async () => {
+  const file = fixture('headers.md', 'X-Switchboard-Signature-256\nX-HTTP-Request-Identifier-2026');
+  expect((await json(0, 'scan', file)).findings).toEqual([]);
+});
+
+it('still checks lockfile lines for known tokens, assignments and PII alongside integrity values', async () => {
+  const file = fixture('package-lock.json', JSON.stringify({
+    integrity: integrity('sha512'), note: 'ghp_' + 'Z'.repeat(24), api_key: 'demo-' + '7x'.repeat(5),
+    email: 'sample@example.test', phone: '202-555-0142',
+  }));
+  const { findings } = await json(3, 'scan', file);
+  expect(findings.map(({ rule }: { rule: string }) => rule).sort()).toEqual(['api-key', 'email', 'phone', 'token']);
+});
+
+it('keeps opaque tokens beside integrity values and behind a misleading digest prefix', async () => {
+  const parts = ['P7uGa1qX', '4bV9E2mT', '6sJ3hL8y', 'C5zR0kWd'];
+  const file = fixture('notes.md', [
+    integrity('sha512') + ' ' + parts.join('-'),
+    'sha256-' + parts.join(''),
+    'X-Switchboard-Signature-256: ' + parts.join(''),
+  ].join('\n'));
+  expect((await json(3, 'scan', file)).findings).toMatchObject([
+    { rule: 'token', line: 1 }, { rule: 'token', line: 2 }, { rule: 'token', line: 3 },
+  ]);
 });
 
 it('finds planted values in docs and source without printing them', async () => {
