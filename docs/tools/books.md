@@ -45,10 +45,15 @@ invalid fields appear as `null` in `list`.
 ## Overlapping statements
 
 For CSV and PDF statements, Books compares each row to earlier imports by
-date, signed cents and description. It normalizes Unicode to NFC, trims and
-collapses whitespace, and ignores case. Each earlier row matches at most
-one incoming row per import. If two matching charges are on file and a new
-statement contains three, Books skips two and adds one.
+date, signed cents and description. For comparison only, Books normalizes
+Unicode to NFC, ignores case and treats punctuation and whitespace as word
+separators. `Metro grocery, Montreal` matches `Metro grocery Montreal`.
+Punctuation-only descriptions keep their punctuation. Stored text stays
+unchanged.
+
+Each earlier row matches at most one incoming row per import. If two matching
+charges are on file and a new statement contains three, Books skips two and
+adds one.
 
 Books warns on stderr when it skips matches. With `--json`, `transactions`
 counts new rows, `skipped` counts overlapping rows skipped on this import,

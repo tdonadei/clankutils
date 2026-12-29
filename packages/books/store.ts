@@ -41,7 +41,9 @@ export async function openBooks(root: string) {
 }
 
 function rowKey(row: Record<string, unknown>) {
-  const description = String(row.description).normalize().trim().replace(/\s+/g, ' ').toLowerCase();
+  const text = String(row.description).normalize().toLowerCase();
+  // Preserve word boundaries and avoid a shared empty key for punctuation-only descriptions.
+  const description = text.replace(/[\s\p{P}]+/gu, ' ').trim() || text;
   return `${row.date}/${row.amount_cents}/${description}`;
 }
 

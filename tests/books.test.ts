@@ -110,6 +110,18 @@ it('matches prior rows one for one and preserves excess copies, signs, dates and
   expect(run(['report']).data).toMatchObject({ inflows_cents: 125, outflows_cents: 625 });
 });
 
+it('treats punctuation as word boundaries without merging distinct descriptions', () => {
+  const row = '2025-11-12,-7.00,';
+  const first = header + row + 'Metro/Store 2\n' + row + '...';
+  run(['import', 'csv', fixture('first.csv', first)]);
+  const descriptions = ['metro \u2013 store 2.', 'Metro Store 2', 'MetroStore 2', 'Metro Store 3', 'Metro Cafe 2', '---'];
+  const next = fixture('next.csv', header + descriptions.map((text) => row + text).join('\n'));
+  expect(run(['import', 'csv', next]).data).toMatchObject({ transactions: 5, skipped: 1 });
+  expect(run(['list']).data.transactions).toMatchObject(
+    ['Metro/Store 2', '...', ...descriptions.slice(1)].map((description) => ({ description })),
+  );
+});
+
 it('warns for a fully skipped statement and keeps its original bytes and import identity', () => {
   run(['import', 'csv', fixture('one.csv', header + '2025-02-10,-7,Meal')]);
   const csv = header + '2025-02-10,-7.00,MEAL\n';
@@ -270,8 +282,10 @@ it('commits a concurrent import once in a shared WAL database', async () => {
 });
 
 // One ASCII page, with byte offsets for the PDF cross-reference table.
-function statementPdf(first = '2025-02-10 Book Shop -12.34', second = '2025-02-11 Refund 5.60') {
-  const stream = `BT /F1 12 Tf 40 740 Td (${first}) Tj 0 -20 Td (${second}) Tj ET`;
+function statementPdf(...lines: string[]) {
+  if (!lines.length) lines = ['2025-02-10 Book Shop -12.34', '2025-02-11 Refund 5.60'];
+  const text = lines.map((line) => `(${line}) Tj`).join(' 0 -10 Td ');
+  const stream = `BT /F1 8 Tf 40 740 Td ${text} ET`;
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
@@ -289,6 +303,27 @@ function statementPdf(first = '2025-02-10 Book Shop -12.34', second = '2025-02-1
 }
 
 const hasPdf = spawnSync('pdftotext', ['-v']).status === 0;
+
+it.runIf(hasPdf)('keeps November CSV totals when a PDF repeats 68 rows with 24 punctuation changes', () => {
+  const amounts = ['-109.05', ...Array<string>(23).fill('-95.00'), '-113.94', ...Array<string>(43).fill('-113.00')];
+  let csv = header + '2025-10-01,-1.00,Other month\n'.repeat(132);
+  const pdf = [];
+  for (const [i, amount] of amounts.entries()) {
+    const date = `2025-11-${String(i % 28 + 1).padStart(2, '0')}`;
+    const description = i < 24 ? 'Metro grocery, Montreal' : 'Book Shop';
+    csv += `${date},${amount},"${description}"\n`;
+    pdf.push(`${date} ${description.replace(',', '')} ${amount}`);
+  }
+  expect(run(['import', 'csv', fixture('year.csv', csv)]).data.transactions).toBe(200);
+  const month = ['--month', '2025-11'];
+  const baseline = run(['report', ...month]).data;
+  expect(baseline).toMatchObject({ inflows_cents: 0, outflows_cents: 726699, receipt_coverage: { outflows: 68 } });
+  const file = fixture('november.pdf', statementPdf(...pdf));
+  expect.soft(run(['import', 'pdf', file]).data).toMatchObject({ transactions: 0, skipped: 68, duplicate: false });
+  expect.soft(run(['list', ...month]).data.transactions).toHaveLength(68);
+  expect(run(['report', ...month]).data).toEqual(baseline);
+  expect(run(['import', 'pdf', file, '--allow-overlap']).data).toMatchObject({ duplicate: true, transactions: 0 });
+});
 
 it.runIf(hasPdf)('skips only overlapping CSV and PDF transactions in the same month', () => {
   const csv = fixture('statement.csv', header + '2025-02-10,-12.34,BOOK   shop\n2025-02-12,-2.00,Bus');
