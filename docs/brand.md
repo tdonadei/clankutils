@@ -22,6 +22,16 @@ Keep `clankutils`, `clank` and every tool name lowercase. Use the short alias on
 
 Use the face alone at small sizes. The square mark drops the corner rivets. Leave at least one eye's height around an unboxed face. The banner and social card share the full figure, the two-line purpose and the literal help command. Keep the wrist, wrench and shoes inside the frame.
 
+### README artwork
+
+The [wide banner](../assets/brand/readme.svg) pairs the original wordmark and full figure at 1600 × 368. In dark mode the wordmark switches to Bone on Lampblack. At 480 px and below the README uses the original two-line banner. The [license and Node badges](../assets/brand/badges/) use outlined DM Mono Medium. GitHub Actions supplies the live status of the `verify` workflow on `main`.
+
+The tour uses the card masters directly. Its [overview](../assets/brand/tool-sheet.webp) is a 1600 px export of the ten-card sheet. After updating the sheet PNG, regenerate the WebP with ImageMagick.
+
+```sh
+magick assets/brand/tool-sheet.png -resize 1600x -strip -define webp:method=6 -quality 92 assets/brand/tool-sheet.webp
+```
+
 ### Drawing
 
 - Work in two inks on a flat field. Use **Lampblack** `#171614` for type, outlines and solid rubber limbs. Use **Bone** `#FFFAED` for enamel, gloves, shoes and paper. The field shows through selected accents like Clank's dial. Reserve **Workshop Gold** `#FFB52E` for the root identity.

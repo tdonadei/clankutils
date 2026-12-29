@@ -1,95 +1,317 @@
+<h1 align="center">
+  <picture>
+    <source media="(max-width: 480px)" srcset="assets/brand/banner.svg">
+    <img src="assets/brand/readme.svg" width="960" alt="clankutils · Clank strides forward with a wrench and a thumbs-up">
+  </picture>
+</h1>
+
 <p align="center">
-  <img src="assets/clankutils-banner.png" alt="clankutils: Local-first Unix utilities for AI assistants; illustrated Clank mascot holding a wrench" width="1280" />
+  <strong>Ten Unix tools for your AI assistant, all inside its own Linux VM.</strong><br>
+  One <code>clank</code> command. Local files and SQLite. Nothing to host.
 </p>
 
-# clankutils
+<p align="center">
+  <a href="https://github.com/tdonadei/clankutils/actions/workflows/verify.yml"><img src="https://github.com/tdonadei/clankutils/actions/workflows/verify.yml/badge.svg?branch=main" alt="CI on main"></a>
+  <a href="LICENSE"><img src="assets/brand/badges/license.svg" alt="MIT license"></a>
+  <a href="#how-agents-install-it"><img src="assets/brand/badges/node.svg" alt="Node.js 24 or newer"></a>
+</p>
 
-`clankutils` is an MIT-licensed CLI toolkit for personal AI assistants. It runs on a Linux VM and stores state on the local filesystem.
+<p align="center">
+  <a href="#how-agents-install-it"><strong>How agents install it</strong></a> ·
+  <a href="#tool-tour">Tool tour</a> ·
+  <a href="#benchmarks">Benchmarks</a> ·
+  <a href="#field-tested">Field-tested</a> ·
+  <a href="#docs">Docs</a>
+</p>
 
-`clank watch check` fetches saved targets over HTTP or HTTPS. `clank preflight links` and `clank preflight all` request URLs found in files. Use trusted inputs for these commands.
+**“Did we book the hotel?”** You start a new chat halfway through planning a trip. Your assistant reads yesterday’s note on the board. The train is booked, but you still need a room. It picks up the hotel search without asking you to recap the trip.
 
-When several assistants share one VM and one filesystem, they share one `CLANKUTILS_HOME`. That shared home is the team multiplier: the same SQLite files, caches, and reports are visible to every assistant on the box.
+## How agents install it
 
-Install the whole kit, or use `--only <tool>` to link just one subtool alongside the shared CLI. Inter-bot messaging stays in Switchboard.
+Give this to Grok Bot, a ChatGPT agent, Claude Code or Codex with shell access to a Linux VM.
 
-## Quickstart
+> Install https://github.com/tdonadei/clankutils in your own VM. Follow the README, check the ten tools and tell me which optional helpers are missing. Keep the checkout in place.
+
+**In the VM**, start in a writable directory with Git, Bash, npm and Node.js 24 or newer.
 
 ```bash
-git clone https://github.com/tdonadei/clankutils.git
-cd clankutils
-./scripts/install.sh
-export PATH="$HOME/.local/bin:$PATH"
-```
-
-Then:
-
-```bash
-clankutils --help
-clank --help
+node -v &&
+git clone https://github.com/tdonadei/clankutils.git &&
+cd clankutils &&
+./scripts/install.sh &&
+export PATH="$HOME/.local/bin:$PATH" &&
+clank doctor --json &&
 clank list
-clank doctor
 ```
 
-`clank` and `clankutils` are the same binary. Both names land in `~/.local/bin`.
+Keep `~/.local/bin` on `PATH` in future shells. The installer links `clank` and `clankutils` to the build in this checkout.
 
-Single subtool:
+**What survives a reset?** Notes, indexes and receipts live in `~/.local/share/clankutils` by default. They last as long as the VM keeps those files. Point assistants on one VM at the same `CLANKUTILS_HOME` only if they should share everything there.
+
+<details>
+<summary><strong>Optional helpers, JSON output and exit codes</strong></summary>
+
+Read `data.binaries` in the doctor report. Missing optional helpers do not fail the core checks. Install only what you need, then rerun `clank doctor --json`.
+
+- **poppler-utils** extracts PDF text and renders PDF pages. **WeasyPrint** with `--allowed-protocols` also needs Poppler to render HTML to PNG.
+- **FFmpeg** resizes images and extracts video frames. WebP needs its `libwebp` encoder. Doctor also lists `cwebp`, which no tool requires.
+- **Python 3** parses RSS feeds. See the [helper checks and single-tool install](docs/conventions.md#installation-and-helpers).
+
+Add `--json` for one object on stdout. When `ok` is true, read `tool`, `data` and `meta.duration_ms`. Otherwise read `error.code`, `error.message` and `error.hint`.
+
+| Exit | What the agent should do |
+| ---: | --- |
+| `0` | Use the result. |
+| `1` | Check the runtime, files or missing helper. |
+| `2` | Fix the arguments. |
+| `3` | Inspect findings, a failed check or partial results. A completed report can still have `ok: true`. |
+
+</details>
+
+## Tool tour
+
+<p align="center">
+  <img src="assets/brand/tool-sheet.webp" width="960" alt="The top row shows preflight, watch, index, rolodex and board. The bottom row shows media, books, sessions, eval and meter.">
+</p>
+
+Each tool name links to its guide. Start a fresh shell in the checkout with `clank` on `PATH`. This keeps the examples in a temporary home and creates one sample expense. Comments show trimmed output from a fresh install.
 
 ```bash
-./scripts/install.sh --only preflight
+demo=$(mktemp -d) &&
+export CLANKUTILS_HOME="$demo" &&
+cat > "$demo/trip.csv" <<'CSV'
+date,amount,description
+2026-12-29,-24.50,Train fare
+CSV
 ```
 
-State home (override as needed):
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/brand/cards/preflight.svg" width="100%">
+  <img align="right" width="30%" src="assets/brand/cards/preflight.svg" alt="A propeller pilot salutes">
+</picture>
+&nbsp;
+
+### [preflight](docs/tools/preflight.md)
+
+Catch a stray token or email address before sharing a folder.
 
 ```bash
-export CLANKUTILS_HOME="${CLANKUTILS_HOME:-$HOME/.local/share/clankutils}"
-clank doctor --json
+clank preflight scan docs/tools
+# scan  files 10  findings 0
 ```
 
-## Catalog
+<br clear="right"><br>
 
-All ten subtools are available. Run `clank list --json` to check the installed catalog and `clank <tool> --help` for usage.
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/brand/cards/watch.svg" width="100%">
+  <img align="right" width="30%" src="assets/brand/cards/watch.svg" alt="An alarm clock cups one ear">
+</picture>
+&nbsp;
 
-| Tool | Phase | What it does | Status |
-| --- | --- | --- | --- |
-| `preflight` | 1 | DLP secret and PII scan, parallel 404 link check, em-dash and style lint, X 280-char lint, image KB and dimension check | Available |
-| `watch` | 1 | Local SQLite web, JSON, and RSS diff watcher with `--changed-only --json` | Available |
-| `index` | 1 | Local workspace and PDF FTS5 search with ranked snippets and line numbers | Available |
-| `rolodex` | 2 | Local SQLite notebook of preferences, dietary rules, clothing sizes, gift ideas, and trips | Available |
-| `board` | 2 | Local SQLite shared-VM team state, checklists, digests, and artifact bus | Available |
-| `media` | 2 | WebP compression to a target size, image resizing, PDF and HTML to PNG, contact sheets, and keyframes | Available |
-| `books` | 3 | Local SQLite finance and receipt warehouse from bank CSVs, PDF statements, and receipts | Available |
-| `sessions` | 3 | Persistent VM browser profile login and cookie health checker | Available |
-| `eval` | 3 | Local skill and script regression and benchmark harness against saved fixtures | Available |
-| `meter` | 3 | Local routine telemetry, no-change rates, script failures, and `/workspace` disk and cache report | Available |
+### [watch](docs/tools/watch.md)
+
+Save a page, JSON endpoint or RSS feed to spot changes between checks.
+
+```bash
+clank watch add https://www.amtrak.com/
+# 1 auto https://www.amtrak.com/
+```
+
+<br clear="right"><br>
+
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/brand/cards/index.svg" width="100%">
+  <img align="right" width="30%" src="assets/brand/cards/index.svg" alt="A filing cabinet points the way">
+</picture>
+&nbsp;
+
+### [index](docs/tools/index.md)
+
+Find the exact line in a local file or PDF without rereading the whole folder.
+
+```bash
+clank index build docs/tools
+clank index search "train fare"
+# …/books.md:30: …Train fare -4.50…
+```
+
+<br clear="right"><br>
+
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/brand/cards/rolodex.svg" width="100%">
+  <img align="right" width="30%" src="assets/brand/cards/rolodex.svg" alt="A rotary file holds up a contact card">
+</picture>
+&nbsp;
+
+### [rolodex](docs/tools/rolodex.md)
+
+Look up a dinner guest’s dietary restrictions before suggesting a restaurant.
+
+```bash
+clank rolodex person add Mina
+clank rolodex rule add Mina "no peanuts"
+clank rolodex query peanuts --fuzzy
+# Mina [exact 3] rules: no peanuts
+```
+
+<br clear="right"><br>
+
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/brand/cards/board.svg" width="100%">
+  <img align="right" width="30%" src="assets/brand/cards/board.svg" alt="A portable television gives a thumbs-up">
+</picture>
+&nbsp;
+
+### [board](docs/tools/board.md)
+
+Leave a short handoff so the next session knows which booking is still open.
+
+```bash
+clank board digest write \
+  "Train booked. Find a hotel."
+clank board digest latest
+# Train booked. Find a hotel.
+```
+
+<br clear="right"><br>
+
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/brand/cards/media.svg" width="100%">
+  <img align="right" width="30%" src="assets/brand/cards/media.svg" alt="A twin-reel projector marches along">
+</picture>
+&nbsp;
+
+### [media](docs/tools/media.md)
+
+Use FFmpeg with `libwebp` to fit an image under an attachment limit at its original dimensions.
+
+```bash
+clank media webp --target-kb 100 \
+  assets/clankutils-banner.png \
+  --out "$demo/banner.webp"
+# …/banner.webp
+```
+
+<br clear="right"><br>
+
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/brand/cards/books.svg" width="100%">
+  <img align="right" width="30%" src="assets/brand/cards/books.svg" alt="A bespectacled cash register reads a receipt">
+</picture>
+&nbsp;
+
+### [books](docs/tools/books.md)
+
+File a bank statement and check which expenses still need receipts.
+
+```bash
+clank books import csv "$demo/trip.csv"
+clank books report
+# Outflows  24.50
+# Receipts  0/1 covering 0.00
+```
+
+<br clear="right"><br>
+
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/brand/cards/sessions.svg" width="100%">
+  <img align="right" width="30%" src="assets/brand/cards/sessions.svg" alt="A padlock waves mid-stride">
+</picture>
+&nbsp;
+
+### [sessions](docs/tools/sessions.md)
+
+Find local browser profiles and flag stale cookies before starting a task that needs a login.
+
+```bash
+clank sessions list
+# No profiles found
+# chromium  missing
+```
+
+<br clear="right"><br>
+
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/brand/cards/eval.svg" width="100%">
+  <img align="right" width="30%" src="assets/brand/cards/eval.svg" alt="A bubbling flask raises one finger">
+</picture>
+&nbsp;
+
+### [eval](docs/tools/eval.md)
+
+Replay a trusted command to catch changes in its output or exit code.
+
+```bash
+clank eval record catalog -- clank list
+clank eval run catalog
+# pass catalog
+```
+
+<br clear="right"><br>
+
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/brand/cards/meter.svg" width="100%">
+  <img align="right" width="30%" src="assets/brand/cards/meter.svg" alt="A dial gauge flexes both arms">
+</picture>
+&nbsp;
+
+### [meter](docs/tools/meter.md)
+
+Spot a routine that keeps running without finding anything new.
+
+```bash
+clank meter record fares \
+  --status nochange
+clank meter report
+# fares  …  nochange 1 (100%)
+```
+
+<br clear="right"><br>
+
+**What stays local?** The tour runs offline. When you ask watch to check saved targets or preflight to check links (`links` or `all`), the VM makes HTTP requests. Use trusted targets and files.
+
+## Benchmarks
+
+We timed fresh CLI processes on a Codex Cloud VM running Debian 13 with a 4-CPU quota, 16 GiB of memory and Node.js 24.22.3. Each time is the median of five offline runs, including startup.
+
+| Workload | Median wall time |
+| --- | --- |
+| **index** · 1,000 Markdown files | Build 140.5 ms · Search 52.8 ms |
+| **preflight** · Same 1,000 files | Scan 205.4 ms |
+| **books** · 1,000 transactions | Import 69.9 ms · List 51.8 ms |
+| **board** · Three tasks and a handoff | Status 50.4 ms · Checklist 52.4 ms · Digest 52.6 ms |
+| **rolodex** · 50 contacts | Query 57.6 ms |
+| **meter** · 200 events | Report 52.9 ms |
+| **media** · Banner and tool sheet | WebP 1,064.6 ms · Resize 357.3 ms |
+
+[Reproduce the run and see all 15 measurements](docs/benchmarks.md) · [Benchmark script](scripts/bench.ts)
+
+## Field-tested
+
+In separate field tests on December 29, 2026, two AI assistants tried the tools in their own workflows.
+
+| Tool | What the assistants saw |
+| --- | --- |
+| **index** | A 686-file Python standard library plus a PDF indexed in 0.41 s (about 1,676 files/s). A mixed set of 649 documents reached about 330 files/s with 79 MB peak RSS. A search took about 0.1 s. |
+| **board** | After a context reset, status, checklist and digest reads took 0.05 to 0.09 s. |
+| **media** | With a 200 KB target, all 12 pieces of artwork converted to WebP below the limit at their original dimensions. At a 150 KB target, structural similarity (SSIM) against the sources ranged from 0.996 to 0.9996. |
+| **rolodex** | Queries took 0.09 to 0.16 s. |
+| **meter** | A 385 KB JSON report reached `jq` without truncation. |
+
+<details>
+<summary><strong>Usefulness ratings</strong> · Average of the two assistants, out of 5</summary>
+
+| Score | Tools |
+| ---: | --- |
+| 4.5 | board, media, index |
+| 3.5 | preflight, books |
+| 3 | eval, watch, meter, rolodex |
+| 2.5 | sessions |
+
+</details>
 
 ## Docs
 
-- [Roadmap](docs/roadmap.md) covers the three phases, tool guides and acceptance criteria.
-- [Conventions](docs/conventions.md): CLI names, `--json` envelope, `CLANKUTILS_HOME`, exit codes, optional MCP
-- [Brand](docs/brand.md): visual identity, mascot, ten-tool card system, and voice
-- [AGENTS.md](AGENTS.md): guided install and engineering rules
-- [SKILL.md](SKILL.md): root install skill for assistants
+[Tool guides](docs/tools/) · [CLI conventions](docs/conventions.md) · [Roadmap](docs/roadmap.md) · [Brand guide](docs/brand.md) · [Agent instructions](AGENTS.md) · [Install skill](SKILL.md)
 
-## Requirements
-
-- Node.js 24 or newer
-- Linux VM with a writable home directory
-
-Run `clank doctor --json` to check the VM. Missing optional helpers do not fail the core checks. Each entry in `data.binaries` reports the executable path, the reason for its status and the tools that use it.
-
-When doctor finds FFmpeg or WeasyPrint, it also checks one feature in each. Read `ffmpeg.capability.ok` for `media webp` and `weasyprint.capability.ok` for `media html-png`.
-
-| Command | Optional helper on `PATH` |
-| --- | --- |
-| `index build` for PDFs and `books import` for PDF statements or receipts | `pdftotext` from `poppler-utils` |
-| `media pdf-png` | `pdftoppm` from `poppler-utils` |
-| `media html-png` | `weasyprint` with `--allowed-protocols` and `pdftoppm` |
-| `media resize`, `media sheet`, `media keyframes` | `ffmpeg` |
-| `media webp` | `ffmpeg` with the `libwebp` encoder |
-| `watch check` for RSS feeds | `python3` |
-
-Doctor also reports `cwebp`. No subtool requires it.
-
-## License
-
-MIT. See [LICENSE](LICENSE). Copyright (c) 2026 Thomas Donadei.
+[MIT license](LICENSE) · Copyright 2026 Thomas Donadei
