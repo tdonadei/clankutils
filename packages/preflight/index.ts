@@ -1,10 +1,10 @@
 import { isUtf8 } from 'node:buffer';
 import { once } from 'node:events';
-import { lstatSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { EXIT_CHECK, EXIT_RUNTIME, EXIT_USAGE } from '../core/exit';
 import { writeToolFailure, writeToolSuccess } from '../core/tool';
 import type { ToolModule } from '../core/tool';
+import { filesIn } from './files';
 import { checkImage, isImage } from './images';
 import { checkLinks, extractLinks } from './links';
 import { lint, scan, sensitive } from './text';
@@ -14,30 +14,17 @@ const usage = [
   'Usage: clank preflight <command> <path> [--json]',
   '       clank-preflight <command> <path> [--json]',
   '  scan     Find possible API keys, tokens, private keys, emails and phones',
-  '  links    Check HTTP(S) links in parallel for 404s',
-  '  lint     Flag U+2014, trailing whitespace and X drafts over 280 characters',
+  '  links    Flag HTTP 404 responses and unchecked HTTP(S) links',
+  '  lint     Flag U+2014, trailing whitespace and X drafts over 280 weighted characters',
   '  images   Check PNG, JPEG, GIF and WebP (5000 KB, 4096 px per side)',
   '  all      Run all four checks on a file or directory',
   '',
+  'Directory scans skip .gitignore matches and common build directories.',
   'JSON data: {command, files, findings: [{check, file, line?, rule, message}],',
   '            links: [{file, line, url, status}]} (null status if unchecked)',
   'Help data: {usage}. Errors: {ok: false, error: {code, message, hint}}.',
-  'Exit: 0 clean, 1 runtime, 2 usage, 3 report with findings.',
+  'Exit: 0 clean, 1 runtime, 2 usage, 3 findings (including unchecked links).',
 ].join('\n');
-
-function* filesIn(path: string): Generator<string> {
-  const stat = lstatSync(path);
-  if (stat.isFile()) {
-    yield path;
-  } else if (stat.isDirectory()) {
-    for (const entry of readdirSync(path, { withFileTypes: true })) {
-      if (entry.name === '.git' || entry.name === 'node_modules') continue;
-      if (entry.isDirectory() || entry.isFile()) yield* filesIn(join(path, entry.name));
-    }
-  } else {
-    throw new Error('Expected a regular file or directory');
-  }
-}
 
 async function inspect(command: string, path: string) {
   const findings: Finding[] = [];

@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { build } from 'esbuild';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 
@@ -25,6 +25,7 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 function fixture(name: string, text: string | Buffer) {
   const file = join(input, name);
+  mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text);
   return file;
 }
@@ -86,6 +87,85 @@ it('reports types and line numbers without printing matched values', async () =>
   }
 });
 
+it('ignores prose, variable references, type annotations and plain ten-digit integers', async () => {
+  fixture('guide.md', 'Use a bearer token to authenticate.\nThe bearer token-based flow is optional.\n1234567890');
+  fixture('auth.ts', [
+    'const token = process.env.APP_TOKEN;',
+    'const apiKey = getApiKey();',
+    'const accessToken = otherToken;',
+    'const token = getAuthorizationToken();',
+    'const token = previousAccessToken;',
+    'const apiKey = loadKeyV2();',
+    'const token = API_TOKEN_2;',
+    'type Auth = { token: string, api_key: string };',
+    'const token = "short";',
+    'const count = 2025550142;',
+  ].join('\n'));
+  expect(await json(0, 'scan', input)).toMatchObject({ files: 2, findings: [] });
+});
+
+it('finds planted values in docs and source without printing them', async () => {
+  const opaque = ['P7uGa1qX', '4bV9E2mT', '6sJ3hL8y', 'C5zR0kWd'].join('');
+  const known = 'ghp_' + 'Z'.repeat(24);
+  const assigned = 'demo-' + '7x'.repeat(5);
+  const letters = ['PzuGaxqX', 'wbVoElmT', 'tsJphLgy', 'CizROkWd'].join('');
+  fixture('guide.md', ['Use a bearer token.', opaque, known, 'Bearer ' + assigned, letters].join('\n'));
+  fixture('auth.ts', [
+    'const token = "' + assigned + '";',
+    'const api_key = "' + assigned + '";',
+    'const client_secret = "' + assigned + '";',
+  ].join('\n'));
+  const data = await json(3, 'scan', input);
+  const rules = (name: string) => data.findings
+    .filter(({ file }: { file: string }) => file === join(input, name))
+    .map(({ line, rule }: { line: number; rule: string }) => [line, rule]);
+  expect(rules('guide.md')).toEqual([[2, 'token'], [3, 'token'], [4, 'token'], [5, 'token']]);
+  expect(rules('auth.ts')).toEqual([[1, 'token'], [2, 'api-key'], [3, 'token']]);
+  for (const value of [opaque, known, assigned, letters]) expect(JSON.stringify(data).includes(value)).toBe(false);
+});
+
+it('keeps email, formatted phone and international phone findings', async () => {
+  const file = fixture('contact.txt', 'sample@example.test\n202-555-0142\n(202) 555-0142\n+12025550142\n1 2025550142');
+  expect((await json(3, 'scan', file)).findings).toMatchObject([
+    { rule: 'email', line: 1 }, { rule: 'phone', line: 2 },
+    { rule: 'phone', line: 3 }, { rule: 'phone', line: 4 }, { rule: 'phone', line: 5 },
+  ]);
+});
+
+function plant(name: string, text = 'AKIA' + 'X'.repeat(16)) {
+  return fixture(name, text);
+}
+
+async function scan(path: string) {
+  const { findings } = await json(3, 'scan', path);
+  return findings.map(({ file }: { file: string }) => relative(input, file)).sort();
+}
+
+it('skips build output and ignored files while checking docs and source', async () => {
+  plant('.gitignore', '# local files\n/cache/\n*.log\n.env*\n**/generated/*.ts\n');
+  for (const name of ['cache/item', 'src/debug.log', 'src/.hidden.log', '.env.local',
+    'src/generated/output.ts', 'dist/app.js', 'src/build/app.js', 'coverage/index.html',
+    'node_modules/lib/index.js', 'docs/guide.md', 'src/main.ts']) plant(name);
+  expect(await scan(input)).toEqual(['docs/guide.md', 'src/main.ts']);
+  expect(await scan(join(input, '.env.local'))).toEqual(['.env.local']);
+});
+
+it('applies nested rules and exceptions in order, without following ignore symlinks', async () => {
+  plant('.gitignore', '/cache/\n*.tmp\n!publish.tmp\n');
+  plant('docs/.gitignore', '!keep.tmp\npublish.tmp\n');
+  symlinkSync(plant('src/rules', '*.ts\n'), join(input, 'src/.gitignore'));
+  for (const name of ['docs/cache/page.md', 'publish.tmp', 'docs/keep.tmp', 'docs/publish.tmp',
+    'src/keep.tmp', 'src/main.ts']) plant(name);
+  expect(await scan(input)).toEqual(['docs/cache/page.md', 'docs/keep.tmp', 'publish.tmp', 'src/main.ts']);
+});
+
+it('inherits repository rules when scanning a subdirectory', async () => {
+  plant('.git', '');
+  plant('.gitignore', '/docs/private.md\n\\#local\n\\!local\n');
+  for (const name of ['docs/private.md', 'docs/guide.md', 'docs/#local', 'docs/!local']) plant(name);
+  expect(await scan(join(input, 'docs'))).toEqual(['docs/guide.md']);
+});
+
 it('checks style and a whole multi-line X draft', async () => {
   const file = fixture('post.md', 'a\u2014b \n' + 'c'.repeat(276));
   expect((await json(3, 'lint', file)).findings).toMatchObject([
@@ -93,10 +173,44 @@ it('checks style and a whole multi-line X draft', async () => {
   ]);
 });
 
-it('allows 280 Unicode code points plus the file newline and longer non-draft prose', async () => {
-  fixture('draft.txt', '🍊'.repeat(280) + '\r\n');
+it('reports 150 CJK characters as 300 weighted characters', async () => {
+  const file = fixture('cjk.x.md', '\u6f22'.repeat(150));
+  expect((await json(3, 'lint', file)).findings).toMatchObject([
+    { rule: 'x-length', message: expect.stringContaining('300') },
+  ]);
+});
+
+it('allows 280 weighted characters plus the file newline and longer non-draft prose', async () => {
+  fixture('draft.txt', '🍊'.repeat(140) + '\r\n');
+  fixture('post.txt', 'a'.repeat(279) + 'e\u0301');
+  fixture('family.x.txt', 'a'.repeat(278) + '👨‍👩‍👧‍👦');
+  fixture('cjk.x.md', '\u6f22'.repeat(140));
   fixture('article.md', 'A'.repeat(281));
-  expect(await json(0, 'lint', input)).toMatchObject({ files: 2, findings: [] });
+  expect(await json(0, 'lint', input)).toMatchObject({ files: 5, findings: [] });
+});
+
+it('uses the inclusive twitter-text single-weight boundaries', async () => {
+  const prefix = 'a'.repeat(279);
+  const single = [0x10ff, 0x2000, 0x200d, 0x2010, 0x201f, 0x2032, 0x2037];
+  const double = [0x1100, 0x1fff, 0x200e, 0x200f, 0x2020, 0x2031, 0x2038];
+  for (const point of [...single, ...double]) fixture(point + '.x.md', prefix + String.fromCodePoint(point));
+  const data = await json(3, 'lint', input);
+  expect(data.findings.map(({ file }: { file: string }) => file).sort())
+    .toEqual(double.map(point => join(input, point + '.x.md')).sort());
+});
+
+it('counts short and long URLs as 23 each, leaving sentence punctuation in the draft', async () => {
+  const draft = 'a'.repeat(232) + ' http://x.co https://example.com/' + 'b'.repeat(90);
+  const file = fixture('post.md', draft);
+  expect((await json(0, 'lint', file)).findings).toEqual([]);
+  fixture('post.md', draft + '.');
+  expect((await json(3, 'lint', file)).findings).toMatchObject([
+    { rule: 'x-length', message: expect.stringContaining('281') },
+  ]);
+  fixture('post.md', draft + '\u3002');
+  expect((await json(3, 'lint', file)).findings).toMatchObject([
+    { rule: 'x-length', message: expect.stringContaining('282') },
+  ]);
 });
 
 let server: ReturnType<typeof createServer> | undefined;
@@ -131,6 +245,19 @@ it('checks Markdown and plain links in parallel and reports both statuses', asyn
   expect(data.findings).toMatchObject([{ check: 'links', rule: 'http-404', line: 2 }]);
 });
 
+it.each(['links', 'all'])('signals unchecked links even without any 404s in %s', async command => {
+  // Fetch rejects the reserved port before sending a request.
+  const file = fixture('links.md', 'http://127.0.0.1:1/one\nhttp://127.0.0.1:1/two');
+  const data = await json(3, command, file);
+  expect(data.links).toMatchObject([{ status: null }, { status: null }]);
+  expect(data.findings).toMatchObject([
+    { check: 'links', rule: 'unchecked', line: 1 }, { check: 'links', rule: 'unchecked', line: 2 },
+  ]);
+  const human = await run(command, file);
+  expect(human.status).toBe(3);
+  expect(human.stdout).toContain('unchecked');
+});
+
 it('keeps links containing credentials out of requests and reports', async () => {
   const { base, requests } = await site();
   const file = fixture('links.md', base + '/ok?token=synthetic-only\n' + base.replace('//', '//demo:synthetic-only@'));
@@ -140,9 +267,19 @@ it('keeps links containing credentials out of requests and reports', async () =>
   expect(data.findings).toHaveLength(2);
 });
 
+it('keeps short credential fields and possible phone numbers out of URLs, but allows public slugs', async () => {
+  const { base, requests } = await site();
+  const path = '/docs/how-to-build-an-extension-v2';
+  const file = fixture('links.md', [base + '/?accessToken=x', base + '/phone/2025550142', base + path].join('\n'));
+  const data = await json(3, 'links', file);
+  expect(requests).toEqual([path]);
+  expect(data.links).toMatchObject([
+    { url: '[redacted]', status: null }, { url: '[redacted]', status: null }, { url: base + path, status: 404 },
+  ]);
+});
+
 it('runs all four checks recursively even after detecting a problem', async () => {
   const { base } = await site();
-  mkdirSync(join(input, 'nested'));
   fixture('nested/post.txt', 'sample@example.test\u2014\n' + base + '/missing');
   fixture('wide.gif', Buffer.from('47494638396101100100000000', 'hex'));
   const data = await json(3, 'all', input);
