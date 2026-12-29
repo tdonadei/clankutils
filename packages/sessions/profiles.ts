@@ -4,24 +4,31 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { openSqlite } from '../core/sqlite';
 
-type Profile = { browser: string; name: string };
+type Profile = { browser: string; name: string; dir: string };
 
-function configDir() {
-  return process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
+function searchRoots(dirs: string[]) {
+  if (!dirs.length) {
+    const config = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
+    return ['chromium', 'google-chrome'].map(browser => ({ browser, root: path.join(config, browser) }));
+  }
+  const roots = new Set(dirs.map(dir =>
+    path.resolve(dir.startsWith('~/') ? path.join(os.homedir(), dir.slice(2)) : dir),
+  ));
+  // Root paths and basenames can contain private identifiers.
+  return Array.from(roots, (root, i) => ({ browser: `root-${i + 1}`, root }));
 }
 
 function stat(file: string) {
   return fs.lstatSync(file, { throwIfNoEntry: false });
 }
 
-export function profiles(): Profile[] {
+export function profiles(dirs: string[]): Profile[] {
   const found: Profile[] = [];
-  for (const browser of ['chromium', 'google-chrome']) {
-    const root = path.join(configDir(), browser);
+  for (const { root, browser } of searchRoots(dirs)) {
     if (!stat(root)?.isDirectory()) continue;
     for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
       if (entry.isDirectory() && /^(Default|Profile [0-9]+)$/.test(entry.name)) {
-        found.push({ browser, name: entry.name });
+        found.push({ browser, name: entry.name, dir: path.join(root, entry.name) });
       }
     }
   }
@@ -76,8 +83,7 @@ function sample(file: string, now: number) {
   }
 }
 
-export function check(profile: Profile, now: number) {
-  const dir = path.join(configDir(), profile.browser, profile.name);
+export function check({ browser, name, dir }: Profile, now: number) {
   let lastWrite = fs.lstatSync(dir).mtimeMs;
   let store: string | null = null;
   let cookies: ReturnType<typeof sample> | null = null;
@@ -101,5 +107,5 @@ export function check(profile: Profile, now: number) {
     // Do not echo SQLite diagnostics, paths, or profile content.
     status = 'unreadable';
   }
-  return { ...profile, last_write: new Date(lastWrite).toISOString(), store, status, cookies };
+  return { browser, name, last_write: new Date(lastWrite).toISOString(), store, status, cookies };
 }

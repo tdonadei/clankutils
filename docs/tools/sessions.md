@@ -10,10 +10,32 @@ clank sessions check
 clank sessions doctor --json
 ```
 
-`list` finds `Default` and `Profile <number>` directories under
-`~/.config/chromium` and `~/.config/google-chrome`. Set `XDG_CONFIG_HOME` to use
-a different config root. Select a directory name with `--profile` to check it in
-both browsers. Without a filter, `check` inspects every listed profile.
+## Profile directories
+
+Each root is a browser user-data directory containing `Default` or
+`Profile <number>` directories. Use `--profile` to check a directory name across
+all selected roots. Without a filter, `check` inspects every listed profile.
+
+```sh
+clank sessions list --root ~/chrome-profile
+clank sessions check --root ~/chrome-profile --root "$HOME/other browser" --profile Default --json
+CLANKUTILS_SESSIONS_ROOT="$HOME/chrome-profile:$HOME/other browser" clank sessions doctor
+```
+
+All three commands use the first applicable rule.
+
+1. Supply one `--root <dir>` per directory to override the environment.
+2. Set `CLANKUTILS_SESSIONS_ROOT` to one path or a colon-separated list. Empty
+   entries are invalid. Use `--root` for a path containing a literal colon.
+3. Otherwise search `~/.config/chromium` and `~/.config/google-chrome`.
+   `XDG_CONFIG_HOME` replaces `~/.config` when set.
+
+Leading `~/` expands to the home directory. Relative paths start in the current
+directory. Duplicate paths count once. Custom roots appear in the `browser` field
+as `root-1`, `root-2`, etc. in input order to keep paths private. Missing or
+symlinked roots are skipped without falling back to the defaults.
+
+## Health reports
 
 `check` looks for `Network/Cookies` first, then `Cookies`. It reads only expiry
 metadata from SQLite. The sample includes up to 100 rows, starting with upcoming

@@ -13,6 +13,7 @@ const future = 15746918400000000n; // 2100-01-01
 let home: string;
 let state: string;
 let config: string;
+let envRoots: string | undefined;
 
 beforeAll(() => {
   // CI runs tests before building dist.
@@ -24,6 +25,7 @@ beforeEach(() => {
   home = fs.mkdtempSync(path.join(tmp, 'home-'));
   state = path.join(home, 'state');
   config = path.join(home, '.config');
+  envRoots = undefined;
 });
 afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -33,11 +35,13 @@ function run(...args: string[]) {
     env: {
       HOME: home, CLANKUTILS_HOME: state,
       XDG_CONFIG_HOME: config === path.join(home, '.config') ? undefined : config,
+      CLANKUTILS_SESSIONS_ROOT: envRoots,
     },
     encoding: 'utf8',
   });
   expect(result.error).toBeUndefined();
   expect(result.stdout + result.stderr).not.toContain('fixture-marker');
+  expect(result.stdout + result.stderr).not.toContain(home);
   return result;
 }
 
@@ -78,6 +82,8 @@ it('documents all three commands in text and JSON help', () => {
   expect(result.status).toBe(0);
   for (const cmd of ['list', 'check', 'doctor']) expect(result.stdout).toContain(`sessions ${cmd}`);
   expect(json(0, '--help').usage).toContain('--profile');
+  expect(result.stdout).toContain('--root');
+  expect(result.stdout).toContain('CLANKUTILS_SESSIONS_ROOT');
 });
 
 it('lists only browser profile directories and ignores symlinks and caches', () => {
@@ -91,6 +97,60 @@ it('lists only browser profile directories and ignores symlinks and caches', () 
     { browser: 'google-chrome', name: 'Profile 2' },
   ]);
   expect(fs.existsSync(state)).toBe(false);
+});
+
+it('checks repeatable roots instead of the environment and defaults without exposing custom paths', () => {
+  profile('Profile 7');
+  envRoots = path.join(home, 'from-env');
+  store(path.join(envRoots, 'Profile 6'), [future]).close();
+  const first = path.join(home, 'fixture-marker:one');
+  const second = path.join(home, 'fixture-marker two');
+  store(path.join(first, 'Default'), [future]).close();
+  store(path.join(second, 'Default', 'Network'), [past]).close();
+  const roots = ['--root', first, '--root', second];
+  expect(json(0, 'list', ...roots).profiles).toEqual([
+    { browser: 'root-1', name: 'Default' },
+    { browser: 'root-2', name: 'Default' },
+  ]);
+  expect(run('list', ...roots).stdout).toContain('root-2/Default');
+  const data = json(3, 'check', ...roots, '--profile', 'Default');
+  expect(data.profiles).toMatchObject([
+    { browser: 'root-1', status: 'ok', store: 'Cookies' },
+    { browser: 'root-2', status: 'expired', store: 'Network/Cookies' },
+  ]);
+  const saved = fs.readFileSync(path.join(state, 'sessions', 'last-check.json'), 'utf8');
+  expect(saved).not.toContain('fixture-marker');
+  expect(JSON.parse(saved)).toEqual(data);
+  expect(json(3, 'doctor', ...roots)).toEqual({ profiles: 2, readable_stores: 2, stale_profiles: 1 });
+});
+
+it('uses a single environment root or a colon-separated list and deduplicates paths', () => {
+  profile();
+  store(path.join(home, 'chrome-profile', 'Profile 1'), [future]).close();
+  const second = path.join(home, 'fixture-marker two');
+  store(path.join(second, 'Profile 2'), [0n]).close();
+  envRoots = '~/chrome-profile/';
+  expect(json(0, 'list').profiles).toEqual([{ browser: 'root-1', name: 'Profile 1' }]);
+  envRoots += `:${path.join(home, 'chrome-profile')}/.:${second}`;
+  expect(json(0, 'doctor')).toEqual({ profiles: 2, readable_stores: 2, stale_profiles: 0 });
+  expect(json(0, 'check', '--profile', 'Profile 2').profiles).toMatchObject([
+    { browser: 'root-2', name: 'Profile 2', status: 'ok', cookies: { session_only: 1 } },
+  ]);
+});
+
+it('does not fall back to default profiles for absent or symlinked custom roots', () => {
+  store(profile(), [future]).close();
+  const link = path.join(home, 'fixture-marker');
+  fs.symlinkSync(path.join(config, 'chromium'), link);
+  envRoots = `~/fixture-marker/:${path.join(home, 'missing')}`;
+  expect(json(0, 'list').profiles).toEqual([]);
+  expect(json(3, 'check').profiles).toEqual([]);
+});
+
+it('rejects empty environment path entries without treating them as the working directory', () => {
+  envRoots = `${home}/fixture-marker::${home}`;
+  expect(json(2, 'list').code).toBe('usage');
+  expect(json(0, 'list', '--root', home).profiles).toEqual([]);
 });
 
 it('filters by name, samples only expiry metadata, and persists a private report', () => {
@@ -194,6 +254,8 @@ it('rejects invalid syntax with a usage envelope', () => {
   for (const args of [
     [], ['extra'], ['list', '--profile', 'Default'], ['doctor', '--bogus'],
     ['check', '--profile'], ['check', '--profile', '--bad'],
+    ['list', '--root'], ['doctor', '--root', ''], ['check', '--root', '--profile', 'Default'],
+    ['check', '--profile', 'Default', '--profile', 'Default'],
   ]) {
     expect(json(2, ...args).code).toBe('usage');
   }

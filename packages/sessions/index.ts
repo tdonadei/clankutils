@@ -7,11 +7,14 @@ import { check, profiles } from './profiles';
 
 const usage = `Check local Chromium and Google Chrome profiles.
 
-  clank sessions list [--json]
-  clank sessions check [--profile <name>] [--json]
-  clank sessions doctor [--json]
+  clank sessions list [--root <dir>]... [--json]
+  clank sessions check [--root <dir>]... [--profile <name>] [--json]
+  clank sessions doctor [--root <dir>]... [--json]
 
-Use a directory name such as Default or "Profile 1". All matching browsers are checked.
+Repeat --root for user-data directories containing Default or "Profile 1".
+Roots override CLANKUTILS_SESSIONS_ROOT (colon-separated paths). With neither,
+search chromium and google-chrome under XDG_CONFIG_HOME or ~/.config.
+Custom roots appear as root-1, root-2, etc. --profile matches across roots.
 Exit 3 means no matching profiles or a missing, unreadable, empty or expired store.
 
 JSON data
@@ -23,6 +26,23 @@ JSON data
 
 Completed checks return data even on exit 3. Times are UTC.
 `;
+
+function parseArgs(args: string[]) {
+  const [command, ...rest] = args.filter(arg => arg !== '--json');
+  if (command !== 'list' && command !== 'check' && command !== 'doctor') return;
+  let name: string | undefined;
+  const roots: string[] = [];
+  for (let i = 0; i < rest.length; i += 2) {
+    const value = rest[i + 1];
+    if (!value || value.startsWith('-')) return;
+    if (rest[i] === '--root') roots.push(value);
+    else if (rest[i] === '--profile' && command === 'check' && !name) name = value;
+    else return;
+  }
+  const dirs = roots.length ? roots : process.env.CLANKUTILS_SESSIONS_ROOT?.split(path.delimiter) ?? [];
+  if (dirs.includes('')) return;
+  return { command, name, dirs };
+}
 
 function save(home: string, report: unknown) {
   const dir = path.join(home, 'sessions');
@@ -54,24 +74,23 @@ export const tool: ToolModule = {
     aliases: [],
   },
   run(args, ctx) {
-    const [command, ...rest] = args.filter(arg => arg !== '--json');
     if (args.includes('--help') || args.includes('-h')) {
       return writeToolSuccess(ctx, 'sessions', { usage }, usage);
     }
-    const name = rest[1];
-    const hasProfile = command === 'check' && rest.length === 2 && rest[0] === '--profile' &&
-      name && !name.startsWith('-');
-    if ((command !== 'list' && command !== 'check' && command !== 'doctor') || (rest.length && !hasProfile)) {
+    const options = parseArgs(args);
+    if (!options) {
       return writeToolFailure(
-        ctx, 'usage', 'Invalid sessions command or arguments', 'Run clank sessions --help', EXIT_USAGE,
+        ctx, 'usage', 'Invalid sessions command, arguments or root list', 'Run clank sessions --help', EXIT_USAGE,
       );
     }
 
     try {
-      const found = profiles().filter(profile => !name || profile.name === name);
+      const { command, name, dirs } = options;
+      const found = profiles(dirs).filter(profile => !name || profile.name === name);
       if (command === 'list') {
+        const listed = found.map(({ browser, name }) => ({ browser, name }));
         const lines = found.map(p => `${p.browser}/${p.name}`);
-        return writeToolSuccess(ctx, 'sessions', { profiles: found }, lines.join('\n') || 'No profiles found');
+        return writeToolSuccess(ctx, 'sessions', { profiles: listed }, lines.join('\n') || 'No profiles found');
       }
 
       const results = found.map(profile => check(profile, ctx.startedAt));
