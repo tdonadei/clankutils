@@ -7,6 +7,7 @@ import {
   EXIT_OK,
   EXIT_RUNTIME,
   EXIT_USAGE,
+  REGISTRY,
   TOOLS,
   defaultHome,
   failure,
@@ -83,21 +84,10 @@ describe('sqlite', () => {
 });
 
 describe('catalog', () => {
-  it('lists the ten planned tools', () => {
-    expect(TOOLS).toHaveLength(10);
-    expect(TOOLS.every((tool) => tool.status === 'planned')).toBe(true);
-    expect(TOOLS.map((tool) => tool.name)).toEqual([
-      'preflight',
-      'watch',
-      'index',
-      'rolodex',
-      'board',
-      'media',
-      'books',
-      'sessions',
-      'eval',
-      'meter',
-    ]);
+  it('lists the ten registered tools in registry order', () => {
+    expect(REGISTRY).toHaveLength(10);
+    expect(TOOLS).toEqual(REGISTRY.map((mod) => mod.meta));
+    expect(TOOLS.every((tool) => tool.status === 'planned' || tool.status === 'available')).toBe(true);
     expect(findTool('rolodex')?.name).toBe('rolodex');
   });
 });
