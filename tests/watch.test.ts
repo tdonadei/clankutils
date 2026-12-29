@@ -120,7 +120,7 @@ it('returns only hash changes and still records first snapshots in changed-only 
   expect(await cli(check)).toEqual({ results: [] });
 });
 
-it('saves successes on both sides of a failure, keeps its baseline and reports errors through --changed-only', async () => {
+it('advances only the changed baseline and keeps errors visible through --changed-only', async () => {
   pages.set('/data', ['text/plain', '{"ok":true}']);
   await cli(['add', url + '/page']);
   await cli(['add', url + '/data', '--kind', 'json']);
@@ -128,19 +128,28 @@ it('saves successes on both sides of a failure, keeps its baseline and reports e
   const before = snapshots();
   pages.set('/page', ['text/html', '<p>updated</p>']);
   pages.set('/data', res => res.writeHead(403).end());
-  pages.set('/later', ['text/plain', 'later']);
-  await cli(['add', url + '/later']);
+  const httpError = { id: 2, url: url + '/data', status: 'error', error: { code: 'http', message: 'HTTP 403' } };
   const mixed = await cli(['check', '--changed-only'], 3);
   expect(mixed.results).toMatchObject([
     { id: 1, status: 'changed', diff: { preview: ['- red', '+ updated'] } },
-    { id: 2, url: url + '/data', status: 'error', error: { code: 'http', message: expect.stringContaining('403') } },
+    httpError,
   ]);
-  expect(snapshots()).toMatchObject([{ body: 'updated' }, before[1], { body: 'later' }]);
+  const after = snapshots();
+  expect(after).toMatchObject([{ target_id: 1, body: 'updated', hash: mixed.results[0].hash }, before[1]]);
+  expect(after[0]?.hash).not.toBe(before[0]?.hash);
+  expect(after[1]).toEqual(before[1]);
+
+  // No further changes, but the 403 must still be visible and signal partial results.
+  expect((await cli(['check', '--changed-only'], 3)).results).toMatchObject([httpError]);
+  expect(snapshots()).toEqual(after);
+
+  pages.set('/later', ['text/plain', 'later']);
+  await cli(['add', url + '/later']);
   pages.set('/data', ['text/plain', '{"broken":']);
   expect((await cli(['check', '--changed-only'], 3)).results).toMatchObject([
     { id: 2, status: 'error', error: { code: 'invalid_json' } },
   ]);
-  expect(snapshots()[1]).toEqual(before[1]);
+  expect(snapshots()).toMatchObject([...after, { target_id: 3, body: 'later' }]);
   pages.set('/data', ['text/plain', '{"ok":false}']);
   expect((await cli(['check'])).results).toMatchObject([
     { status: 'unchanged' }, { status: 'changed' }, { status: 'unchanged' },
