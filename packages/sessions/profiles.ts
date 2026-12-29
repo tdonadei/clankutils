@@ -1,0 +1,111 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { openSqlite } from '../core/sqlite';
+
+type Profile = { browser: string; name: string; dir: string };
+
+function searchRoots(dirs: string[]) {
+  if (!dirs.length) {
+    const config = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
+    return ['chromium', 'google-chrome'].map(browser => ({ browser, root: path.join(config, browser) }));
+  }
+  const roots = new Set(dirs.map(dir =>
+    path.resolve(dir.startsWith('~/') ? path.join(os.homedir(), dir.slice(2)) : dir),
+  ));
+  // Root paths and basenames can contain private identifiers.
+  return Array.from(roots, (root, i) => ({ browser: `root-${i + 1}`, root }));
+}
+
+function stat(file: string) {
+  return fs.lstatSync(file, { throwIfNoEntry: false });
+}
+
+export function profiles(dirs: string[]): Profile[] {
+  const found: Profile[] = [];
+  for (const { root, browser } of searchRoots(dirs)) {
+    if (!stat(root)?.isDirectory()) continue;
+    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+      if (entry.isDirectory() && /^(Default|Profile [0-9]+)$/.test(entry.name)) {
+        found.push({ browser, name: entry.name, dir: path.join(root, entry.name) });
+      }
+    }
+  }
+  return found;
+}
+
+// Chromium stores microseconds since 1601-01-01, beyond Number's safe integer range.
+const epochMs = 11644473600000n;
+
+function sample(file: string, now: number) {
+  // Apply the core pragmas only to our connection, never to the browser's database.
+  const db = openSqlite(':memory:');
+  try {
+    db.exec('PRAGMA query_only = ON; PRAGMA trusted_schema = OFF');
+    const uri = pathToFileURL(file);
+    uri.searchParams.set('mode', 'ro');
+    // Avoid creating WAL sidecars for an idle store. Live journals require SQLite locking.
+    const wal = stat(file + '-wal');
+    const journal = stat(file + '-journal');
+    if ([wal, journal, stat(file + '-shm')].some(entry => entry && !entry.isFile())) {
+      throw new Error('invalid journal');
+    }
+    if (!wal && !journal) uri.searchParams.set('immutable', '1');
+    db.prepare('ATTACH DATABASE ? AS browser').run(uri.href);
+
+    // Prefer usable rows so a run of old cookies cannot mark a live store expired.
+    const cutoff = (BigInt(now) + epochMs) * 1000n;
+    const query = db.prepare(`
+      SELECT expires_utc FROM browser.cookies
+      ORDER BY CASE WHEN expires_utc > ? THEN 0 WHEN expires_utc = 0 THEN 1 ELSE 2 END, expires_utc
+      LIMIT 100
+    `);
+    query.setReadBigInts(true);
+    const rows = query.all(cutoff);
+    let expired = 0;
+    let sessionOnly = 0;
+    let next: bigint | undefined;
+    for (const { expires_utc: expiry } of rows) {
+      if (typeof expiry !== 'bigint') throw new Error('invalid expiry');
+      if (expiry === 0n) sessionOnly++;
+      else if (expiry <= cutoff) expired++;
+      else next ??= expiry;
+    }
+    return {
+      sampled: rows.length,
+      expired,
+      session_only: sessionOnly,
+      next_expiry: next === undefined ? null : new Date(Number(next / 1000n - epochMs)).toISOString(),
+    };
+  } finally {
+    db.close();
+  }
+}
+
+export function check({ browser, name, dir }: Profile, now: number) {
+  let lastWrite = fs.lstatSync(dir).mtimeMs;
+  let store: string | null = null;
+  let cookies: ReturnType<typeof sample> | null = null;
+  let status = 'missing';
+  try {
+    lastWrite = Math.max(lastWrite, stat(path.join(dir, 'Preferences'))?.mtimeMs ?? 0);
+    const network = stat(path.join(dir, 'Network'));
+    if (network && !network.isDirectory()) throw new Error('invalid Network directory');
+    for (const location of ['Network/Cookies', 'Cookies']) {
+      const file = path.join(dir, location);
+      const info = stat(file);
+      if (!info) continue;
+      store = location;
+      if (!info.isFile()) throw new Error('invalid store');
+      lastWrite = Math.max(lastWrite, info.mtimeMs, stat(file + '-wal')?.mtimeMs ?? 0);
+      cookies = sample(file, now);
+      status = cookies.sampled === 0 ? 'empty' : cookies.expired === cookies.sampled ? 'expired' : 'ok';
+      break;
+    }
+  } catch {
+    // Do not echo SQLite diagnostics, paths, or profile content.
+    status = 'unreadable';
+  }
+  return { browser, name, last_write: new Date(lastWrite).toISOString(), store, status, cookies };
+}
