@@ -3,12 +3,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as esbuild from 'esbuild';
 import { afterEach, describe, expect, it } from 'vitest';
 import { invokedAs, main } from '../bin/clank';
 import { TOOLS } from '../packages/core/index';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const cliPath = path.join(root, 'dist', 'clank.mjs');
 const LARGE_JSON_BYTES = 512 * 1024;
 
 const firstPlannedTool = TOOLS.find((tool) => tool.status === 'planned');
@@ -53,21 +53,20 @@ async function run(args: string[], bin = 'clank') {
   return { status, stdout, stderr };
 }
 
-async function buildCli(): Promise<void> {
-  await new Promise<void>((resolve, reject) => {
-    const child = spawn(process.execPath, [path.join(root, 'scripts', 'build.ts')], {
-      cwd: root,
-      stdio: 'ignore',
-    });
-    child.on('error', reject);
-    child.on('close', (code) => {
-      if (code === 0) {
-        resolve();
-        return;
-      }
-      reject(new Error(`build exited ${code}`));
-    });
+async function buildFixture(): Promise<string> {
+  const outfile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'clank-flush-')), 'large-json-exit.mjs');
+  temps.push(path.dirname(outfile));
+  await esbuild.build({
+    absWorkingDir: root,
+    entryPoints: ['tests/fixtures/large-json-exit.ts'],
+    outfile,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node24',
+    logLevel: 'silent',
   });
+  return outfile;
 }
 
 function collect(stream: NodeJS.ReadableStream): Promise<string> {
@@ -84,10 +83,10 @@ function collect(stream: NodeJS.ReadableStream): Promise<string> {
 }
 
 async function spawnCli(
-  args: string[],
+  script: string,
   env: NodeJS.ProcessEnv,
 ): Promise<{ status: number | null; stdout: string; stderr: string }> {
-  const child = spawn(process.execPath, [cliPath, ...args], {
+  const child = spawn(process.execPath, [script], {
     cwd: root,
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -236,13 +235,8 @@ describe('clank CLI', () => {
   });
 
   it('flushes piped JSON larger than 64 KiB and keeps the exit code', async () => {
-    await buildCli();
-    const home = tempHome();
-    const result = await spawnCli(['list', '--json'], {
-      ...process.env,
-      CLANKUTILS_HOME: home,
-      CLANKUTILS_TEST_LARGE_JSON: '1',
-    });
+    const script = await buildFixture();
+    const result = await spawnCli(script, process.env);
     expect(result.status).toBe(0);
     expect(result.stderr).toBe('');
     expect(Buffer.byteLength(result.stdout, 'utf8')).toBeGreaterThan(64 * 1024);
