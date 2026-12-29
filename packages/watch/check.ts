@@ -2,16 +2,21 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { which } from '../core/which';
+import { diffRange } from './diff';
+import { visibleText } from './html';
 
 type Target = { id: number; url: string; kind: string };
-type Snapshot = { hash: string; body: string; fetched_at: string };
+type Snapshot = { hash: string; body: string; fetched_at: string; kind: string };
+const CONCURRENCY = 4;
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
 
-export class CheckError extends Error {
+class CheckError extends Error {
+  code: string;
   hint: string;
 
-  constructor(message: string, hint = 'Check the URL, response and kind with clank watch list') {
+  constructor(code: string, message: string, hint = 'Check the URL, response and kind with clank watch list') {
     super(message);
+    this.code = code;
     this.hint = hint;
   }
 }
@@ -21,15 +26,16 @@ function detectKind(contentType: string, body: string): string {
   if (type === 'application/json' || type.endsWith('+json')) return 'json';
   if (['application/rss+xml', 'application/xml', 'text/xml'].includes(type)) return 'rss';
   if (type === 'text/html' || type === 'application/xhtml+xml') return 'html';
+  if (type === 'text/plain') return 'text';
   if (/^\s*[\[{]/.test(body)) return 'json';
   if (/^\s*<(\?xml\b|rss\b)/.test(body)) return 'rss';
-  return 'html';
+  return /^\s*<[a-z!]/i.test(body) ? 'html' : 'text';
 }
 
-function validateRss(id: number, body: string) {
+function validateRss(body: string) {
   const python = which('python3');
   if (!python) {
-    throw new CheckError(`target ${id}: missing RSS parser`, 'Install python3 and add it to PATH');
+    throw new CheckError('missing_parser', 'missing RSS parser', 'Install python3 and add it to PATH');
   }
   // Node has no XML parser. Pass the feed as data only and reject DTDs.
   const script = `
@@ -43,10 +49,10 @@ sys.exit(root.tag != "rss" or root.find("channel") is None)
   const result = spawnSync(python, ['-I', '-S', '-c', script], {
     input: body, stdio: ['pipe', 'ignore', 'ignore'], timeout: 5000,
   });
-  if (result.status !== 0) throw new CheckError(`target ${id}: invalid RSS`);
+  if (result.status !== 0) throw new CheckError('invalid_rss', 'invalid RSS');
 }
 
-async function readBody(response: Response, id: number): Promise<Buffer> {
+async function readBody(response: Response): Promise<Buffer> {
   const reader = response.body?.getReader();
   if (!reader) return Buffer.alloc(0);
 
@@ -59,90 +65,103 @@ async function readBody(response: Response, id: number): Promise<Buffer> {
     size += value.byteLength;
     if (size > MAX_BODY_BYTES) {
       await reader.cancel();
-      throw new CheckError(`target ${id}: response exceeds 5 MiB`, 'Watch a smaller response');
+      throw new CheckError('too_large', 'response exceeds 5 MiB', 'Watch a smaller response');
     }
     chunks.push(value);
   }
 }
 
 async function fetchSnapshot(target: Target): Promise<Snapshot> {
-  const { id, url } = target;
+  const { url } = target;
   let bytes: Buffer;
   let response: Response;
+  const signal = AbortSignal.timeout(10_000);
   try {
-    response = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    response = await fetch(url, { signal });
     if (!response.ok) {
       await response.body?.cancel();
-      throw new CheckError(`target ${id}: HTTP ${response.status}`);
+      throw new CheckError('http', `HTTP ${response.status}`);
     }
-    bytes = await readBody(response, id);
+    bytes = await readBody(response);
   } catch (error) {
     if (error instanceof CheckError) throw error;
-    throw new CheckError(`target ${id}: fetch failed`, 'Check the URL and network, then retry');
+    if (signal.aborted) throw new CheckError('timeout', 'timed out after 10 seconds');
+    throw new CheckError('fetch_failed', 'fetch failed', 'Check the URL and network, then retry');
   }
 
   let body: string;
   try {
-    body = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    body = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch {
-    throw new CheckError(`target ${id}: invalid UTF-8`);
+    throw new CheckError('invalid_utf8', 'invalid UTF-8');
   }
   const kind = target.kind === 'auto' ? detectKind(response.headers.get('content-type') ?? '', body) : target.kind;
   if (kind === 'json') {
     try {
-      JSON.parse(body);
+      JSON.parse(body.replace(/^\uFEFF/, ''));
     } catch {
-      throw new CheckError(`target ${id}: invalid JSON`);
+      throw new CheckError('invalid_json', 'invalid JSON');
     }
   }
-  if (kind === 'rss') validateRss(id, body);
-  return { hash: createHash('sha256').update(body).digest('hex'), body, fetched_at: new Date().toISOString() };
+  if (kind === 'rss') validateRss(body);
+  if (kind === 'html') body = visibleText(body);
+  return { kind, hash: createHash('sha256').update(body).digest('hex'), body, fetched_at: new Date().toISOString() };
 }
 
-// Describe the smallest contiguous replacement without printing remote content.
-function diffRange(before: string, after: string) {
-  const a = Buffer.from(before);
-  const b = Buffer.from(after);
-  const limit = Math.min(a.length, b.length);
-  let start = 0;
-  let end = 0;
-  while (start < limit && a[start] === b[start]) start++;
-  while (end < limit - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
-  return { offset_bytes: start, removed_bytes: a.length - start - end, added_bytes: b.length - start - end };
-}
-
-export async function check(db: DatabaseSync, changedOnly: boolean) {
+export async function check(db: DatabaseSync) {
   const targets = db.prepare(`
     SELECT id, url, kind, hash AS baseline FROM targets
     LEFT JOIN snapshots ON target_id = id ORDER BY id
   `).all() as (Target & { baseline: string | null })[];
 
-  // Complete every fetch and parse before taking the write lock.
-  const fetched = [];
-  for (const target of targets) {
-    fetched.push({ target, snapshot: await fetchSnapshot(target) });
-  }
+  // Share the queue, keeping target order and all network I/O outside the write lock.
+  const pending = targets.entries();
+  const fetched: (Snapshot | CheckError)[] = [];
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, targets.length) }, async () => {
+    for (const [index, target] of pending) {
+      try {
+        fetched[index] = await fetchSnapshot(target);
+      } catch (error) {
+        if (!(error instanceof CheckError)) throw error;
+        fetched[index] = error;
+      }
+    }
+  }));
 
-  const lookup = db.prepare('SELECT hash, body FROM snapshots WHERE target_id = ?');
-  const save = db.prepare(`
-    INSERT INTO snapshots (target_id, fetched_at, hash, body) VALUES (?, ?, ?, ?)
-    ON CONFLICT(target_id) DO UPDATE SET fetched_at = excluded.fetched_at, hash = excluded.hash, body = excluded.body
-  `);
-  const results = [];
   db.exec('BEGIN IMMEDIATE');
   try {
-    for (const { target, snapshot } of fetched) {
-      const { id, url, baseline } = target;
-      const { hash, body, fetched_at } = snapshot;
-      const previous = lookup.get(id) as Pick<Snapshot, 'hash' | 'body'> | undefined;
-      if ((previous?.hash ?? null) !== baseline && previous?.hash !== hash) {
-        throw new CheckError(`target ${id}: concurrent update`, 'Retry clank watch check');
-      }
-      const status = !previous ? 'new' : previous.hash === hash ? 'unchanged' : 'changed';
-      const diff = previous && status === 'changed' ? diffRange(previous.body, body) : undefined;
-      if (status !== 'unchanged') save.run(id, fetched_at, hash, body);
-      if (!changedOnly || status === 'changed') results.push({ id, url, status, hash, diff });
+    // Legacy snapshots contain raw HTML. Upgrade each on its next successful check.
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('snapshots') WHERE name = 'snapshot_kind'").get()) {
+      db.exec('ALTER TABLE snapshots ADD COLUMN snapshot_kind TEXT');
     }
+    const lookup = db.prepare(`
+      SELECT s.hash, s.body, s.snapshot_kind FROM targets t
+      LEFT JOIN snapshots s ON s.target_id = t.id WHERE t.id = ?
+    `);
+    const save = db.prepare(`
+      INSERT INTO snapshots (target_id, fetched_at, hash, body, snapshot_kind) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(target_id) DO UPDATE SET fetched_at = excluded.fetched_at,
+        hash = excluded.hash, body = excluded.body, snapshot_kind = excluded.snapshot_kind
+    `);
+    const results = targets.map(({ id, url, baseline }, index) => {
+      const failure = ({ code, message, hint }: CheckError) =>
+        ({ id, url, status: 'error' as const, error: { code, message, hint } });
+      const snapshot = fetched[index]!;
+      if (snapshot instanceof CheckError) return failure(snapshot);
+      const { hash, body, kind, fetched_at } = snapshot;
+      const previous = lookup.get(id);
+      if (!previous || (previous.hash !== baseline && previous.hash !== hash)) {
+        return failure(new CheckError('concurrent_update', 'concurrent update', 'Retry clank watch check'));
+      }
+      if (previous.hash === hash && previous.snapshot_kind !== null) return { id, url, status: 'unchanged' as const, hash };
+
+      save.run(id, fetched_at, hash, body, kind);
+      if (previous.hash === null) return { id, url, status: 'new' as const, hash };
+      let before = previous.body as string;
+      if (previous.snapshot_kind === null && kind === 'html') before = visibleText(before);
+      if (before === body) return { id, url, status: 'unchanged' as const, hash };
+      return { id, url, status: 'changed' as const, hash, diff: diffRange(before, body) };
+    });
     db.exec('COMMIT');
     return results;
   } catch (error) {
