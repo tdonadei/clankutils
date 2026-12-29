@@ -96,6 +96,20 @@ it.each([
   expect(error.hint).toMatch(/install/i);
 });
 
+it.each([
+  ['exit 17', '#!/bin/sh\nexit 17\n'],
+  ['SIGTERM', '#!/bin/sh\nkill -TERM $$\n'],
+  ['ENOENT', '#!/missing-test-interpreter\n'],
+])('reports a failed helper without suggesting installation (%s)', (reason, script) => {
+  fs.writeFileSync(path.join(home, 'ffmpeg'), script, { mode: 0o700 });
+  const error = run(['resize', image('input.ppm', 1, 1), '--width', '5'], 1, home);
+  expect(error.code).toBe('runtime');
+  expect(error.hint).not.toMatch(/install/i);
+  expect(error.hint).toContain('ffmpeg');
+  expect(error.message).toContain('ffmpeg');
+  expect(error.message).toContain(reason);
+});
+
 const ffmpeg = which('ffmpeg');
 const poppler = which('pdftoppm');
 const webp = ffmpeg && spawnSync(ffmpeg, ['-encoders'], { encoding: 'utf8' }).stdout?.includes('libwebp ');

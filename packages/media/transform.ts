@@ -32,15 +32,19 @@ export function transform(job: Job, work: string): string[] | undefined {
       pdftoppm: 'pdftoppm from poppler-utils',
       weasyprint: 'weasyprint with --allowed-protocols support',
     }[binary];
-    const hint = `Install ${dependency} on PATH and check the input file`;
     const executable = which(binary);
-    if (!executable) throw new HelperError(`missing helper: ${binary}`, hint);
+    if (!executable) throw new HelperError(`missing helper: ${binary}`, `Install ${dependency} on PATH`);
     const result = spawnSync(path.resolve(executable), args, {
       cwd: work, encoding: 'utf8', timeout: 120_000, killSignal: 'SIGKILL',
       env: { ...process.env, TMPDIR: work, XDG_CACHE_HOME: work },
     });
-    if (result.error) throw result.error;
-    if (result.status !== 0) throw new HelperError(`${binary} failed during ${job.command}`, hint);
+    if (result.error || result.status !== 0) {
+      const reason = result.error?.message ?? result.signal ?? `exit ${result.status}`;
+      throw new HelperError(
+        `${binary} failed during ${job.command} (${reason})`,
+        `Check the input and run ${binary} directly for diagnostics`,
+      );
+    }
     return result.stdout;
   }
 
