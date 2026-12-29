@@ -18,7 +18,7 @@ Read [SKILL.md](SKILL.md) and follow one of the two paths below. Confirm Node 24
 ### Single subtool
 
 1. Clone the same repo.
-2. Run `./scripts/install.sh --only <tool>` where `<tool>` is one of: `preflight`, `watch`, `index`, `taste`, `board`, `media`, `books`, `sessions`, `eval`, `meter`.
+2. Run `./scripts/install.sh --only <tool>` where `<tool>` is one of: `preflight`, `watch`, `index`, `rolodex`, `board`, `media`, `books`, `sessions`, `eval`, `meter`.
 3. Set `CLANKUTILS_HOME` the same way as the whole-kit path.
 4. Run `clank doctor`.
 5. Use `clank list --json` to confirm the requested tool name is in the catalog.

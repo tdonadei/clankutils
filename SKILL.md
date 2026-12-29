@@ -33,7 +33,7 @@ cd clankutils
 ./scripts/install.sh --only <tool>
 ```
 
-`<tool>` must be one of: `preflight`, `watch`, `index`, `taste`, `board`, `media`, `books`, `sessions`, `eval`, `meter`.
+`<tool>` must be one of: `preflight`, `watch`, `index`, `rolodex`, `board`, `media`, `books`, `sessions`, `eval`, `meter`.
 
 ## State home
 

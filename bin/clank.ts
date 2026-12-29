@@ -56,7 +56,7 @@ State:
   CLANKUTILS_HOME   default ~/.local/share/clankutils
 
 Subtools (planned):
-  preflight  watch  index  taste  board  media  books  sessions  eval  meter
+  preflight  watch  index  rolodex  board  media  books  sessions  eval  meter
 
 Install:
   ./scripts/install.sh

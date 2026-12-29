@@ -90,7 +90,7 @@ describe('catalog', () => {
       'preflight',
       'watch',
       'index',
-      'taste',
+      'rolodex',
       'board',
       'media',
       'books',
@@ -98,6 +98,6 @@ describe('catalog', () => {
       'eval',
       'meter',
     ]);
-    expect(findTool('graph')?.name).toBe('taste');
+    expect(findTool('rolodex')?.name).toBe('rolodex');
   });
 });

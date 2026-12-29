@@ -106,35 +106,34 @@ Acceptance criteria:
 
 ## Phase 2
 
-### 4. `taste`
+### 4. `rolodex`
 
-One-PR scope: a local SQLite graph of people, dietary rules, places, trips, gifts, and sizes. Alias: `graph`.
+One-PR scope: a local SQLite notebook about the people in the user's life: likes and dislikes, dietary rules, clothing sizes, gift ideas, and trips.
 
 Proposed CLI:
 
 ```bash
-clank taste person add <name> [--json]
-clank taste person list [--json]
-clank taste rule add <person> <rule> [--json]
-clank taste place add <name> [--json]
-clank taste trip add <name> [--json]
-clank taste gift add <person> <item> [--size <size>] [--json]
-clank taste query <text> [--json]
-clank graph query <text> [--json]
+clank rolodex person add <name> [--json]
+clank rolodex person list [--json]
+clank rolodex show <person> [--json]
+clank rolodex rule add <person> <rule> [--json]
+clank rolodex trip add <person> <name> [--json]
+clank rolodex gift add <person> <item> [--size <size>] [--json]
+clank rolodex query <text> [--json]
 ```
 
 State:
 
-- `$CLANKUTILS_HOME/taste/taste.db`
-- Tables: `people`, `rules`, `places`, `trips`, `gifts`, `sizes`, plus a simple edge table for relations
+- `$CLANKUTILS_HOME/rolodex/rolodex.db`
+- Tables: `people`, `likes`, `rules`, `sizes`, `gifts`, `trips`
 
 Acceptance criteria:
 
-- CRUD for people, rules, places, trips, and gifts persists across process restarts
-- `gift add` stores an optional size
-- `query` returns matching people and related rules, gifts, and places
-- `clank graph` and `clank taste` hit the same database
-- `--json` list and query payloads are stable and documented in `--help`
+- CRUD for people, rules, trips, and gifts persists across process restarts
+- `show` returns one person's likes, dislikes, rules, sizes, gifts, and trips
+- `gift add` stores an optional clothing size
+- `query` returns matching people and related notebook fields
+- `--json` list, show, and query payloads are stable and documented in `--help`
 
 ### 5. `board`
 

@@ -7,7 +7,7 @@ BIN_DIR="${PREFIX}/bin"
 HOME_DIR="${CLANKUTILS_HOME:-${PREFIX}/share/clankutils}"
 ONLY=""
 
-TOOLS="preflight watch index taste board media books sessions eval meter"
+TOOLS="preflight watch index rolodex board media books sessions eval meter"
 
 usage() {
   cat <<'EOF'
@@ -18,7 +18,7 @@ Install clank and clankutils into ~/.local/bin.
   --only <tool>  Install the core CLI for one planned subtool
   -h, --help     Show this help
 
-Tools: preflight watch index taste board media books sessions eval meter
+Tools: preflight watch index rolodex board media books sessions eval meter
 EOF
 }
 
