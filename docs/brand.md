@@ -1,6 +1,6 @@
 # clankutils visual identity
 
-**Direction: the local tool shop.** A little tin workshop helper, printed in two inks on strong color fields. Modern editorial type does the explaining; the cartoon does the remembering. No faux antique finish and no gloss.
+**Direction: the local tool shop.** A family of little tin workshop helpers, printed in two inks on strong color fields. Modern editorial type does the explaining; the cartoon does the remembering. No faux antique finish and no gloss.
 
 The project is a local-first toolkit for AI assistants. There are ten planned subtools, not ten shipped products. Never use the visual identity to imply hosted service, availability, integrations, or benchmarks that do not exist.
 
@@ -50,26 +50,26 @@ Three flat colors only: field, Lampblack, Bone. The original vector mascot is de
 
 - Exactly two black rubber-hose arms, ending in two Bone four-digit gloves (one thumb and three fingers). Two black legs and solid shoes when a full body is shown. Never add extra hands, fingers, limbs or shadow characters.
 - Two oval pie-cut eyes, asymmetrical head contour and a simple ink smile. Minimal face details; no large glossy eyes, photorealistic surface, gradients, shadows or highlights.
-- Model sheet proportions: head width approximately 1.3x body width. In the 300-unit character drawing, main contours are 6-8 units, arm and leg hoses 17 units, details 3-5 units. Preserve the visual weight when scaling.
-- Gestures are silhouette-first: one hand presents the tool prop; the other gestures. Vary the shoulder curve, wrist, head tilt, body tilt and item angle per tool. No stock thumbs-up pose.
+- Clank, the root mascot, has a head approximately 1.3x body width. Individual tool robots vary in head shape, construction, body proportions and antennas. Main contours use 5-7 units, rubber hoses 16-19 units, details 3-5 units. Preserve visual weight when scaling.
+- Gestures are silhouette-first: each tool robot has a distinct posture and two different wrist positions. Props are optional. Never bolt a prop to an open palm: draw a closed grip over the handle, with the handle visible on both sides and finger seams wrapping it. For an open book, overlap both lower corners with closed gloves.
 - Keep all props simple, black and Bone. They should read at thumbnail size without any tiny lettering. Props are symbolic, not a representation of a screenshot or a shipped feature.
 
 ## 3. Ten-tool family
 
-One card per tool. Each owns its background, ordinal and unmistakable prop. The number is a stable catalog ordinal, not a version or completion percentage.
+One card per tool. Each owns its background, ordinal, unmistakable robot silhouette and gesture. The number is a stable catalog ordinal, not a version or completion percentage.
 
-| No. | Tool | Field | Prop and gesture | Card line |
+| No. | Tool | Field | Character and gesture | Card line |
 | --- | --- | --- | --- | --- |
-| 01 | [preflight](../assets/brand/cards/preflight.svg) | Coral `#FF806C` | Check clipboard lifted diagonally; open palm extends outward | Check before you ship. |
-| 02 | [watch](../assets/brand/cards/watch.svg) | Acid Lime `#B9E357` | Raised pocket watch, hand to ear | Spot what changed. |
-| 03 | [index](../assets/brand/cards/index.svg) | Cornflower `#87B0F4` | Index cards angled for reading, low bent arm | Find it on disk. |
-| 04 | [taste](../assets/brand/cards/taste.svg) | Guava `#F292BD` | Bowl and leaf silhouette, presenting upward | Remember what matters. |
-| 05 | [board](../assets/brand/cards/board.svg) | Lilac `#C9B5EC` | Task board held overhead, free hand raised | Share the work. |
-| 06 | [media](../assets/brand/cards/media.svg) | Marigold `#FFAA4D` | Film reel, low sweeping arms | Make files fit. |
-| 07 | [books](../assets/brand/cards/books.svg) | Seafoam `#8DD3B8` | Ledger held steady, other hand points low | Read the receipts. |
-| 08 | [sessions](../assets/brand/cards/sessions.svg) | Sky `#A7D9E9` | Key held beside body, free hand raised | Check your sessions. |
-| 09 | [eval](../assets/brand/cards/eval.svg) | Butter `#F5D96A` | Fixture checklist raised and angled | Test the routine. |
-| 10 | [meter](../assets/brand/cards/meter.svg) | Oat `#D7C9B7` | Analog gauge held upright, measured gesture | Measure the routine. |
+| 01 | [preflight](../assets/brand/cards/preflight.svg) | Coral `#FF806C` | Tall inspector with check-mark chest, saluting | Check before you ship. |
+| 02 | [watch](../assets/brand/cards/watch.svg) | Acid Lime `#B9E357` | Round twin-bell alarm head, listening with a cupped glove | Spot what changed. |
+| 03 | [index](../assets/brand/cards/index.svg) | Cornflower `#87B0F4` | Tab-topped filing cabinet, pointing right | Find it on disk. |
+| 04 | [taste](../assets/brand/cards/taste.svg) | Guava `#F292BD` | Round teapot head, heart and hands drawn inward | Remember what matters. |
+| 05 | [board](../assets/brand/cards/board.svg) | Lilac `#C9B5EC` | Wide monitor and carry handle, one raised fist | Share the work. |
+| 06 | [media](../assets/brand/cards/media.svg) | Marigold `#FFAA4D` | Projector with built-in reels and lens, sweeping arm | Make files fit. |
+| 07 | [books](../assets/brand/cards/books.svg) | Seafoam `#8DD3B8` | Book-shaped reader, both gloves gripping open book | Read the receipts. |
+| 08 | [sessions](../assets/brand/cards/sessions.svg) | Sky `#A7D9E9` | Padlock-shaped head, walking and waving | Check your sessions. |
+| 09 | [eval](../assets/brand/cards/eval.svg) | Butter `#F5D96A` | Faceted lab head, discovery gesture with raised finger | Test the routine. |
+| 10 | [meter](../assets/brand/cards/meter.svg) | Oat `#D7C9B7` | Broad analog machine, both hands on hips | Measure the routine. |
 
 Every tool card has its own accessible title and description. Never communicate the tool using color alone: the literal tool name and ordinal are mandatory. Lampblack text has computed contrast from 7.08:1 to 12.42:1 against the ten fields; root gold is 8.62:1 and Bone is 16.42:1. Do not assume arbitrary color combinations inherit these ratios.
 
@@ -80,7 +80,7 @@ Every tool card has its own accessible title and description. Never communicate 
 - Full-bleed single flat field. No gradients, inset SaaS card inside a card, pills, faux UI badges, drop shadows or texture.
 - Left and right inset 28 px. Header at 35 px: CLANKUTILS left, stable number right, rule at 48 px. Header and rule are part of the editorial system, not app chrome.
 - Display baseline 118 px, DM Sans Bold 76 px; description baseline 154 px, 24 px regular; technical metadata baseline 185 px, 15 px mono.
-- Illustration begins below the text area and emerges from the bottom edge. Keep the face, two gloves and prop within the right/left safe area. Crop legs or lower torso only, never the face, hand or prop. Each pose and prop is separate editable geometry.
+- Illustration begins below the text area and emerges from the bottom edge. Keep the face, two gloves and any prop within the right/left safe area. Crop legs or lower torso only, never the face, hand or prop. Each robot silhouette and pose is separate editable geometry.
 - At a mobile width, the title remains the first readable item; the header and metadata are secondary. Pair image-only cards with the tool name and factual status in surrounding HTML or Markdown.
 
 ### README header (1280 x 640) and social (1200 x 630)
