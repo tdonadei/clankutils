@@ -5,6 +5,7 @@ import { which } from '../core/which';
 
 type Target = { id: number; url: string; kind: string };
 type Snapshot = { hash: string; body: string; fetched_at: string };
+const MAX_BODY_BYTES = 5 * 1024 * 1024;
 
 export class CheckError extends Error {
   hint: string;
@@ -45,9 +46,28 @@ sys.exit(root.tag != "rss" or root.find("channel") is None)
   if (result.status !== 0) throw new CheckError(`target ${id}: invalid RSS`);
 }
 
+async function readBody(response: Response, id: number): Promise<Buffer> {
+  const reader = response.body?.getReader();
+  if (!reader) return Buffer.alloc(0);
+
+  // Count bytes after HTTP decompression, even when Content-Length is missing.
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) return Buffer.concat(chunks, size);
+    size += value.byteLength;
+    if (size > MAX_BODY_BYTES) {
+      await reader.cancel();
+      throw new CheckError(`target ${id}: response exceeds 5 MiB`, 'Watch a smaller response');
+    }
+    chunks.push(value);
+  }
+}
+
 async function fetchSnapshot(target: Target): Promise<Snapshot> {
   const { id, url } = target;
-  let bytes: ArrayBuffer;
+  let bytes: Buffer;
   let response: Response;
   try {
     response = await fetch(url, { signal: AbortSignal.timeout(10000) });
@@ -55,7 +75,7 @@ async function fetchSnapshot(target: Target): Promise<Snapshot> {
       await response.body?.cancel();
       throw new CheckError(`target ${id}: HTTP ${response.status}`);
     }
-    bytes = await response.arrayBuffer();
+    bytes = await readBody(response, id);
   } catch (error) {
     if (error instanceof CheckError) throw error;
     throw new CheckError(`target ${id}: fetch failed`, 'Check the URL and network, then retry');

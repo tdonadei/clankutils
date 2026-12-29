@@ -16,9 +16,11 @@ Use HTTP or HTTPS URLs without secrets. Adding the same URL and kind returns
 the existing target. The default kind, `auto`, uses the content type and falls
 back to the body. Set `--kind html`, `json` or `rss` to override detection.
 
-Only `check` fetches URLs. Each request has a 10 second timeout. HTML is
-read as text. JSON must parse. RSS requires `python3` and an XML document
-with an `rss` root and a `channel` child. DTDs are rejected.
+Only `check` fetches URLs. Each request has a 10 second timeout. A response
+over 5 MiB (5,242,880 bytes) after decompression stops the check with exit 1
+and leaves all snapshots intact. HTML is read as text. JSON must parse.
+RSS requires `python3` and an XML document with an `rss` root and a `channel`
+child. DTDs are rejected.
 
 The first check reports `new`. Later checks compare SHA-256 hashes of the
 UTF-8 text, including whitespace. A changed result includes the zero-based

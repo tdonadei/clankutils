@@ -1,19 +1,22 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, type ServerResponse } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
+import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clank-watch-'));
 const bin = path.join(dir, 'clank.mjs');
-const pages = new Map<string, [type: string, body: string | Buffer]>();
+type Page = [type: string, body: string | Buffer] | ((res: ServerResponse) => void);
+const pages = new Map<string, Page>();
 const server = createServer((req, res) => {
   const page = pages.get(req.url!);
+  if (typeof page === 'function') return page(res);
   if (page) res.writeHead(200, { 'Content-Type': page[0] }).end(page[1]);
   else res.writeHead(503).end();
 });
@@ -161,6 +164,43 @@ it('rejects invalid UTF-8 without silently replacing bytes in JSON', async () =>
   const before = snapshots();
   pages.set('/data', ['application/json', Buffer.from([0x22, 0xff, 0x22])]);
   await cli(['check'], 1);
+  expect(snapshots()).toEqual(before);
+});
+
+it('accepts exactly 5 MiB and cancels an unfinished chunked response one byte over', async () => {
+  const limit = 5 * 1024 * 1024;
+  const text = 'é'.repeat(limit / 2);
+  pages.set('/page', ['text/html', text]);
+  await cli(['add', url + '/page']);
+  await cli(['check']);
+  const before = snapshots();
+  expect(before[0]?.body).toBe(text);
+
+  const closed = Promise.withResolvers<boolean>();
+  pages.set('/page', res => {
+    const guard = setTimeout(() => res.end(), 2500);
+    res.once('close', () => {
+      clearTimeout(guard);
+      closed.resolve(!res.writableEnded);
+    });
+    res.write(text);
+    res.write('!');
+  });
+  expect((await cli(['check'], 1)).message).toContain('5 MiB');
+  expect(await closed.promise).toBe(true);
+  expect(snapshots()).toEqual(before);
+});
+
+it('rejects a gzip response whose decoded body exceeds 5 MiB despite a small Content-Length', async () => {
+  await cli(['add', url + '/page']);
+  await cli(['check']);
+  const before = snapshots();
+  const compressed = gzipSync(Buffer.alloc(5 * 1024 * 1024 + 1, 'x'));
+  pages.set('/page', res => {
+    res.writeHead(200, { 'Content-Encoding': 'gzip', 'Content-Length': compressed.length });
+    res.end(compressed);
+  });
+  expect((await cli(['check', '--changed-only'], 1)).message).toContain('5 MiB');
   expect(snapshots()).toEqual(before);
 });
 
