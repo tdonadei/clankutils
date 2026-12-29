@@ -1,4 +1,3 @@
-import { once } from 'node:events';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -100,12 +99,7 @@ export const tool: ToolModule = {
           recorded_at TEXT NOT NULL
         )
       `);
-      if (command === 'report') {
-        const result = report(db, ctx);
-        // The dispatcher exits immediately on return. Let large piped reports finish first.
-        if (process.stdout.writableNeedDrain) await once(process.stdout, 'drain');
-        return result;
-      }
+      if (command === 'report') return report(db, ctx);
       const recorded_at = new Date().toISOString();
       db.prepare('INSERT INTO events (name, status, recorded_at) VALUES (?, ?, ?)').run(name, status, recorded_at);
       return writeToolSuccess(ctx, 'meter', { name, status, recorded_at }, `${recorded_at}  ${name}  ${status}`);
