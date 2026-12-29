@@ -84,6 +84,7 @@ it('documents all three commands in text and JSON help', () => {
   expect(json(0, '--help').usage).toContain('--profile');
   expect(result.stdout).toContain('--root');
   expect(result.stdout).toContain('CLANKUTILS_SESSIONS_ROOT');
+  expect(result.stdout).toMatch(/expiry.*login/i);
 });
 
 it('lists only browser profile directories and ignores symlinks and caches', () => {
@@ -145,6 +146,40 @@ it('does not fall back to default profiles for absent or symlinked custom roots'
   envRoots = `~/fixture-marker/:${path.join(home, 'missing')}`;
   expect(json(0, 'list').profiles).toEqual([]);
   expect(json(3, 'check').profiles).toEqual([]);
+});
+
+it('finds a nested Default once and gives explicitly selected roots their own labels', () => {
+  const root = path.join(home, 'fixture-marker');
+  const fork = path.join(root, 'Fork-10');
+  store(path.join(fork, 'Default'), [future]).close();
+  envRoots = root;
+  expect(json(0, 'list').profiles).toEqual([{ browser: 'root-1', name: 'Default' }]);
+  expect(json(0, 'check', '--profile', 'Default').profiles).toMatchObject([
+    { browser: 'root-1', name: 'Default', status: 'ok' },
+  ]);
+  const roots = ['--root', root, '--root', fork, '--root', root];
+  expect(json(0, 'list', ...roots).profiles).toEqual([{ browser: 'root-2', name: 'Default' }]);
+  expect(json(0, 'doctor', ...roots)).toEqual({ profiles: 1, readable_stores: 1, stale_profiles: 0 });
+});
+
+it('limits fallback to one level of real user-data directories with Default or Local State', () => {
+  const root = path.join(config, 'chromium');
+  profile('Default', 'chromium/fixture-marker-a');
+  const second = profile('Profile 2', 'chromium/fixture-marker-b');
+  fs.writeFileSync(path.join(second, '..', 'Local State'), '');
+  profile('Profile 3', 'chromium/unmarked');
+  profile('Default', 'chromium/deep/child');
+  const outside = profile('Default', 'outside');
+  fs.symlinkSync(path.dirname(outside), path.join(root, 'redirect'));
+  fs.symlinkSync(root, path.join(root, 'loop'));
+  fs.symlinkSync(outside, path.join(root, 'unmarked', 'Default'));
+  fs.symlinkSync(path.join(second, '..', 'Local State'), path.join(root, 'unmarked', 'Local State'));
+  expect(json(0, 'list').profiles).toEqual([
+    { browser: 'chromium.1', name: 'Default' },
+    { browser: 'chromium.2', name: 'Profile 2' },
+  ]);
+  profile('Profile 4');
+  expect(json(0, 'list').profiles).toEqual([{ browser: 'chromium', name: 'Profile 4' }]);
 });
 
 it('rejects empty environment path entries without treating them as the working directory', () => {
@@ -226,13 +261,60 @@ it('counts readable and stale profiles even with a damaged store', () => {
   expect(json(3, 'check', '--profile', 'Profile 4').profiles[0].status).toBe('unreadable');
 });
 
-it('does not follow store or Network symlinks', () => {
+it('reads a relative cookie link within a default root and uses the target modification time', () => {
+  const dir = profile();
+  const target = path.join(dir, 'fixture-marker');
+  store(target, [future]).close();
+  fs.symlinkSync('fixture-marker/Cookies', path.join(dir, 'Cookies'));
+  const at = new Date('2040-01-01T00:00:00Z');
+  fs.utimesSync(path.join(target, 'Cookies'), at, at);
+  expect(json(0, 'check').profiles[0]).toMatchObject({
+    store: 'Cookies', status: 'ok', last_write: at.toISOString(), cookies: { sampled: 1 },
+  });
+});
+
+it('reads the linked Network/Cookies target and its live WAL under an explicit root', () => {
+  const dir = profile();
+  const target = path.join(home, 'fixture-marker');
+  const db = store(target, [0n], true);
+  try {
+    fs.mkdirSync(path.join(dir, 'Network'));
+    fs.symlinkSync(path.join(target, 'Cookies'), path.join(dir, 'Network', 'Cookies'));
+    store(dir, [past]).close();
+    expect(json(0, 'check', '--root', path.dirname(dir)).profiles[0]).toMatchObject({
+      status: 'ok', store: 'Network/Cookies', cookies: { session_only: 1 },
+    });
+    envRoots = path.dirname(dir);
+    expect(json(0, 'doctor')).toEqual({ profiles: 1, readable_stores: 1, stale_profiles: 0 });
+  } finally {
+    db.close();
+  }
+});
+
+it('reports dangling, looping, non-file and unsafe journal targets as unreadable', () => {
+  const dir = profile();
+  const target = path.join(home, 'fixture-marker');
+  store(target, [future]).close();
+  fs.symlinkSync('missing', path.join(dir, 'Cookies'));
+  fs.symlinkSync('Cookies', path.join(profile('Profile 1'), 'Cookies'));
+  fs.symlinkSync(target, path.join(profile('Profile 2'), 'Cookies'));
+  fs.symlinkSync(path.join(target, 'Cookies'), path.join(profile('Profile 3'), 'Cookies'));
+  fs.symlinkSync('Cookies', path.join(target, 'Cookies-shm'));
+  const data = json(3, 'check', '--root', path.dirname(dir));
+  expect(data.profiles).toHaveLength(4);
+  for (const p of data.profiles) expect(p).toMatchObject({ store: 'Cookies', status: 'unreadable', cookies: null });
+});
+
+it('rejects linked Network directories and external store links during automatic discovery', () => {
   const dir = profile();
   const outside = path.join(home, 'other');
   store(outside, [future]).close();
   fs.symlinkSync(outside, path.join(dir, 'Network'));
   fs.symlinkSync(path.join(outside, 'Cookies'), path.join(profile('Profile 2'), 'Cookies'));
   expect(json(3, 'check').profiles).toMatchObject([{ status: 'unreadable' }, { status: 'unreadable' }]);
+  expect(json(3, 'check', '--root', path.dirname(dir)).profiles).toMatchObject([
+    { status: 'unreadable' }, { status: 'ok' },
+  ]);
 });
 
 it('refuses to follow a symlink redirecting report writes', () => {
@@ -242,12 +324,62 @@ it('refuses to follow a symlink redirecting report writes', () => {
   expect(fs.existsSync(path.join(home, 'last-check.json'))).toBe(false);
 });
 
-it('signals an empty VM or unmatched profile without echoing user input', () => {
-  expect(json(0, 'list').profiles).toEqual([]);
-  expect(json(3, 'check').profiles).toEqual([]);
-  expect(json(3, 'doctor')).toEqual({ profiles: 0, readable_stores: 0, stale_profiles: 0 });
+it('explains missing local stores separately from an unmatched --profile', () => {
+  const roots = [{ browser: 'chromium', reason: 'missing' }, { browser: 'google-chrome', reason: 'missing' }];
+  expect(json(0, 'list')).toMatchObject({ profiles: [], roots });
+  expect(json(3, 'check')).toMatchObject({ profiles: [], roots });
+  expect(json(3, 'doctor')).toMatchObject({ profiles: 0, readable_stores: 0, stale_profiles: 0, roots });
   profile();
-  expect(json(3, 'check', '--profile', 'fixture-marker').profiles).toEqual([]);
+  expect(json(3, 'check', '--profile', 'fixture-marker')).toMatchObject({
+    profiles: [], roots: [{ browser: 'chromium', reason: 'no_match' }, roots[1]],
+  });
+});
+
+it('gives private per-root reasons and a remote store hint in empty results and saved reports', () => {
+  profile();
+  const missing = path.join(home, 'fixture-marker');
+  const invalid = path.join(home, 'fixture-marker-file');
+  fs.writeFileSync(invalid, '');
+  const empty = path.join(home, 'fixture-marker-empty');
+  fs.mkdirSync(empty);
+  const args = ['--root', missing, '--root', invalid, '--root', empty];
+  const roots = [
+    { browser: 'root-1', reason: 'missing' },
+    { browser: 'root-2', reason: 'unreadable' },
+    { browser: 'root-3', reason: 'no_profiles' },
+  ];
+  for (const cmd of ['list', 'check', 'doctor']) {
+    const data = json(cmd === 'list' ? 0 : 3, cmd, ...args);
+    expect(data.roots).toEqual(roots);
+    expect(data.hint).toMatch(/managed.*private.*remote/i);
+    expect(data.hint).toContain('--root');
+    const human = run(cmd, ...args).stdout;
+    expect(human).toMatch(/root-2.*unreadable/);
+    expect(human).toMatch(/remote/i);
+  }
+  const saved = fs.readFileSync(path.join(state, 'sessions', 'last-check.json'), 'utf8');
+  expect(saved).not.toContain('fixture-marker');
+  expect(JSON.parse(saved).roots).toEqual(roots);
+});
+
+it.skipIf(process.getuid?.() === 0)('isolates directory read errors from other roots', () => {
+  const blocked = path.join(home, 'fixture-marker');
+  fs.mkdirSync(path.join(blocked, 'Default'), { recursive: true });
+  fs.chmodSync(blocked, 0o000);
+  try {
+    const dir = profile();
+    store(dir, [future]).close();
+    const good = path.dirname(dir);
+    expect(json(0, 'list', '--root', blocked).roots).toEqual([{ browser: 'root-1', reason: 'unreadable' }]);
+    expect(json(0, 'list', '--root', blocked, '--root', good).profiles).toEqual([
+      { browser: 'root-2', name: 'Default' },
+    ]);
+    fs.chmodSync(blocked, 0o400);
+    expect(json(3, 'check', '--root', blocked).roots).toEqual([{ browser: 'root-1', reason: 'unreadable' }]);
+    expect(json(0, 'doctor', '--root', blocked, '--root', good).profiles).toBe(1);
+  } finally {
+    fs.chmodSync(blocked, 0o700);
+  }
 });
 
 it('rejects invalid syntax with a usage envelope', () => {

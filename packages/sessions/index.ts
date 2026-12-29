@@ -5,6 +5,9 @@ import { EXIT_CHECK, EXIT_OK, EXIT_RUNTIME, EXIT_USAGE } from '../core/exit';
 import { writeToolFailure, writeToolSuccess, type ToolModule } from '../core/tool';
 import { check, profiles } from './profiles';
 
+const localHint = 'Use --root for a local user-data directory. ' +
+  'Managed or private remote stores are unavailable here, even when signed in.';
+
 const usage = `Check local Chromium and Google Chrome profiles.
 
   clank sessions list [--root <dir>]... [--json]
@@ -12,9 +15,12 @@ const usage = `Check local Chromium and Google Chrome profiles.
   clank sessions doctor [--root <dir>]... [--json]
 
 Repeat --root for user-data directories containing Default or "Profile 1".
+If none are present, try one level of directories with Default or Local State.
 Roots override CLANKUTILS_SESSIONS_ROOT (colon-separated paths). With neither,
 search chromium and google-chrome under XDG_CONFIG_HOME or ~/.config.
 Custom roots appear as root-1, root-2, etc. --profile matches across roots.
+Only explicit roots allow cookie files linked outside the user-data directory.
+Cookie expiry never proves login. Remote browser stores are unavailable here.
 Exit 3 means no matching profiles or a missing, unreadable, empty or expired store.
 
 JSON data
@@ -24,6 +30,8 @@ JSON data
   doctor  profiles, readable_stores, stale_profiles (counts)
   help    usage
 
+Empty results include roots (browser, reason) and a hint. Reasons are missing,
+unreadable, no_profiles and no_match (profile filter).
 Completed checks return data even on exit 3. Times are UTC.
 `;
 
@@ -70,7 +78,7 @@ export const tool: ToolModule = {
     name: 'sessions',
     phase: 3,
     status: 'available',
-    summary: 'Persistent VM browser profile login and cookie health checker',
+    summary: 'Check local browser profiles and cookie expiry',
     aliases: [],
   },
   run(args, ctx) {
@@ -86,11 +94,17 @@ export const tool: ToolModule = {
 
     try {
       const { command, name, dirs } = options;
-      const found = profiles(dirs).filter(profile => !name || profile.name === name);
+      const { found, roots } = profiles(dirs, name);
+      const hint = roots.some(root => root.reason === 'no_match') ? 'Check the --profile name.' : localHint;
+      const details = found.length ? {} : { roots, hint };
+      const explanation = found.length ? '' : '\n' + [
+        ...roots.map(root => `${root.browser}  ${root.reason.replaceAll('_', ' ')}`), hint,
+      ].join('\n');
       if (command === 'list') {
         const listed = found.map(({ browser, name }) => ({ browser, name }));
         const lines = found.map(p => `${p.browser}/${p.name}`);
-        return writeToolSuccess(ctx, 'sessions', { profiles: listed }, lines.join('\n') || 'No profiles found');
+        const human = lines.join('\n') || `No profiles found${explanation}`;
+        return writeToolSuccess(ctx, 'sessions', { profiles: listed, ...details }, human);
       }
 
       const results = found.map(profile => check(profile, ctx.startedAt));
@@ -99,11 +113,12 @@ export const tool: ToolModule = {
         const readable = results.filter(p => p.cookies !== null).length;
         const data = { profiles: results.length, readable_stores: readable, stale_profiles: stale };
         const human = `profiles ${results.length}  readable stores ${readable}  stale profiles ${stale}`;
-        writeToolSuccess(ctx, 'sessions', data, human);
+        writeToolSuccess(ctx, 'sessions', { ...data, ...details }, human + explanation);
       } else {
-        const report = { checked_at: new Date(ctx.startedAt).toISOString(), profiles: results };
+        const report = { checked_at: new Date(ctx.startedAt).toISOString(), profiles: results, ...details };
         save(ctx.home, report);
-        writeToolSuccess(ctx, 'sessions', report, results.map(describeProfile).join('\n') || 'No matching profiles');
+        const human = results.map(describeProfile).join('\n') || `No matching profiles${explanation}`;
+        writeToolSuccess(ctx, 'sessions', report, human);
       }
       return { exitCode: stale || !results.length ? EXIT_CHECK : EXIT_OK };
     } catch {

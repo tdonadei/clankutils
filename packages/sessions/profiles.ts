@@ -4,7 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { openSqlite } from '../core/sqlite';
 
-type Profile = { browser: string; name: string; dir: string };
+type Profile = { browser: string; name: string; dir: string; explicit: boolean };
 
 function searchRoots(dirs: string[]) {
   if (!dirs.length) {
@@ -18,21 +18,74 @@ function searchRoots(dirs: string[]) {
   return Array.from(roots, (root, i) => ({ browser: `root-${i + 1}`, root }));
 }
 
-function stat(file: string) {
+function lstat(file: string) {
   return fs.lstatSync(file, { throwIfNoEntry: false });
 }
 
-export function profiles(dirs: string[]): Profile[] {
-  const found: Profile[] = [];
-  for (const { root, browser } of searchRoots(dirs)) {
-    if (!stat(root)?.isDirectory()) continue;
-    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-      if (entry.isDirectory() && /^(Default|Profile [0-9]+)$/.test(entry.name)) {
-        found.push({ browser, name: entry.name, dir: path.join(root, entry.name) });
-      }
+function directories(root: string) {
+  // Listing a directory alone does not guarantee access to its children.
+  fs.accessSync(root, fs.constants.X_OK);
+  return fs.readdirSync(root, { withFileTypes: true })
+    .filter(entry => entry.isDirectory()).map(entry => entry.name).sort();
+}
+
+function isProfile(name: string) {
+  return /^(Default|Profile [0-9]+)$/.test(name);
+}
+
+function scanRoot(root: string, selected: Set<string>) {
+  let children: string[];
+  try {
+    const info = lstat(root);
+    if (!info) return 'missing';
+    if (!info.isDirectory()) return 'unreadable';
+    children = directories(root);
+  } catch {
+    return 'unreadable';
+  }
+  const direct = children.filter(isProfile);
+  if (direct.length) return [{ root, names: direct }];
+
+  // Only try one level of real directories. Explicit children keep their own labels.
+  const nested: { root: string; names: string[] }[] = [];
+  let reason = 'no_profiles';
+  for (const child of children) {
+    const dir = path.join(root, child);
+    if (selected.has(dir)) continue;
+    try {
+      if (!lstat(path.join(dir, 'Default'))?.isDirectory() &&
+          !lstat(path.join(dir, 'Local State'))?.isFile()) continue;
+      const names = directories(dir).filter(isProfile);
+      if (names.length) nested.push({ root: dir, names });
+    } catch {
+      reason = 'unreadable';
     }
   }
-  return found;
+  return nested.length ? nested : reason;
+}
+
+export function profiles(dirs: string[], filter?: string) {
+  const selected = searchRoots(dirs);
+  const paths = new Set(selected.map(entry => entry.root));
+  const found: Profile[] = [];
+  const roots: { browser: string; reason: string }[] = [];
+  for (const { root, browser } of selected) {
+    const groups = scanRoot(root, paths);
+    if (typeof groups === 'string') {
+      roots.push({ browser, reason: groups });
+      continue;
+    }
+    const before = found.length;
+    for (const [i, group] of groups.entries()) {
+      const label = groups.length === 1 ? browser : `${browser}.${i + 1}`;
+      for (const name of group.names) {
+        if (filter && name !== filter) continue;
+        found.push({ browser: label, name, dir: path.join(group.root, name), explicit: dirs.length > 0 });
+      }
+    }
+    if (found.length === before) roots.push({ browser, reason: 'no_match' });
+  }
+  return { found, roots };
 }
 
 // Chromium stores microseconds since 1601-01-01, beyond Number's safe integer range.
@@ -46,9 +99,9 @@ function sample(file: string, now: number) {
     const uri = pathToFileURL(file);
     uri.searchParams.set('mode', 'ro');
     // Avoid creating WAL sidecars for an idle store. Live journals require SQLite locking.
-    const wal = stat(file + '-wal');
-    const journal = stat(file + '-journal');
-    if ([wal, journal, stat(file + '-shm')].some(entry => entry && !entry.isFile())) {
+    const wal = lstat(file + '-wal');
+    const journal = lstat(file + '-journal');
+    if ([wal, journal, lstat(file + '-shm')].some(entry => entry && !entry.isFile())) {
       throw new Error('invalid journal');
     }
     if (!wal && !journal) uri.searchParams.set('immutable', '1');
@@ -83,22 +136,30 @@ function sample(file: string, now: number) {
   }
 }
 
-export function check({ browser, name, dir }: Profile, now: number) {
+export function check({ browser, name, dir, explicit }: Profile, now: number) {
   let lastWrite = fs.lstatSync(dir).mtimeMs;
   let store: string | null = null;
   let cookies: ReturnType<typeof sample> | null = null;
   let status = 'missing';
   try {
-    lastWrite = Math.max(lastWrite, stat(path.join(dir, 'Preferences'))?.mtimeMs ?? 0);
-    const network = stat(path.join(dir, 'Network'));
+    lastWrite = Math.max(lastWrite, lstat(path.join(dir, 'Preferences'))?.mtimeMs ?? 0);
+    const network = lstat(path.join(dir, 'Network'));
     if (network && !network.isDirectory()) throw new Error('invalid Network directory');
     for (const location of ['Network/Cookies', 'Cookies']) {
-      const file = path.join(dir, location);
-      const info = stat(file);
-      if (!info) continue;
+      let file = path.join(dir, location);
+      const entry = lstat(file);
+      if (!entry) continue;
       store = location;
+      if (entry.isSymbolicLink()) {
+        // Resolve only the store so SQLite journal checks use the target directory.
+        file = fs.realpathSync.native(file);
+        if (!explicit && !file.startsWith(fs.realpathSync.native(path.dirname(dir)) + path.sep)) {
+          throw new Error('external store');
+        }
+      }
+      const info = fs.statSync(file);
       if (!info.isFile()) throw new Error('invalid store');
-      lastWrite = Math.max(lastWrite, info.mtimeMs, stat(file + '-wal')?.mtimeMs ?? 0);
+      lastWrite = Math.max(lastWrite, info.mtimeMs, lstat(file + '-wal')?.mtimeMs ?? 0);
       cookies = sample(file, now);
       status = cookies.sampled === 0 ? 'empty' : cookies.expired === cookies.sampled ? 'expired' : 'ok';
       break;

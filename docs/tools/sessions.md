@@ -1,7 +1,7 @@
 # sessions
 
-Check local browser stores without contacting a site. Cookie expiry alone cannot
-confirm a login.
+Check local browser stores without contacting a site. Cookie expiry never
+proves login. A site can revoke a session before a cookie expires.
 
 ```sh
 clank sessions list
@@ -12,9 +12,12 @@ clank sessions doctor --json
 
 ## Profile directories
 
-Each root is a browser user-data directory containing `Default` or
-`Profile <number>` directories. Use `--profile` to check a directory name across
-all selected roots. Without a filter, `check` inspects every listed profile.
+Each root normally contains `Default` or `Profile <number>` directories. If a
+root has neither, sessions checks its immediate child directories for a
+`Default` directory or a `Local State` file. This finds layouts such as
+`Fork-10/Default` without reading `Local State` or searching deeper. Discovery
+skips symlinks. Use `--profile` to check a directory name across all selected
+roots. Without a filter, `check` inspects every listed profile.
 
 ```sh
 clank sessions list --root ~/chrome-profile
@@ -32,21 +35,47 @@ All three commands use the first applicable rule.
 
 Leading `~/` expands to the home directory. Relative paths start in the current
 directory. Duplicate paths count once. Custom roots appear in the `browser` field
-as `root-1`, `root-2`, etc. in input order to keep paths private. Missing or
-symlinked roots are skipped without falling back to the defaults.
+as `root-1`, `root-2`, etc. in input order to keep paths private. Multiple
+matching child directories get numbered suffixes such as `root-1.1` and
+`root-1.2`. A child selected separately keeps its own root label and is checked
+once. Missing or symlinked roots never trigger a search of the defaults.
+
+## No profiles found
+
+Sessions can only inspect files on this computer. A managed or private remote
+browser may be signed in while its store is unavailable here. An empty result
+says nothing about that browser's login. Use `--root` if the user-data
+directory is available locally.
+
+With no matches, all three commands include `data.hint` and `data.roots` in
+JSON. Each root has a private `browser` label and a `reason`.
+
+| Reason | Meaning |
+| --- | --- |
+| `missing` | The directory does not exist. |
+| `unreadable` | The root is a symlink or non-directory, or discovery could not read it. |
+| `no_profiles` | No supported profile directories were found. |
+| `no_match` | Profiles exist but none match `--profile`. |
+
+`list` exits 0 for an empty result. `check` and `doctor` exit 3.
 
 ## Health reports
 
-`check` looks for `Network/Cookies` first, then `Cookies`. It reads only expiry
-metadata from SQLite. The sample includes up to 100 rows, starting with upcoming
-expiries in time order, then session-only cookies (zero expiry), then expired
-cookies. `next_expiry` is null when no future expiry exists. `last_write` is the
-latest modification time of the profile directory, Preferences file, selected
-store or its write-ahead log. Times are UTC.
+`check` looks for `Network/Cookies` first, then `Cookies`. Either file may be a
+symlink to a regular file. Only roots selected by `--root` or
+`CLANKUTILS_SESSIONS_ROOT` allow a target outside the user-data directory.
+Checks use the target's modification time and SQLite journals. Dangling or
+looping links, linked `Network` directories and linked journals are unreadable.
+
+Sessions reads only expiry metadata from SQLite. The sample includes up to 100
+rows, starting with upcoming expiries in time order, then session-only cookies
+(zero expiry), then expired cookies. `next_expiry` is null when no future expiry
+exists. `last_write` is the latest modification time of the profile directory,
+Preferences file, selected store or its write-ahead log. Times are UTC.
 
 `check` atomically replaces `$CLANKUTILS_HOME/sessions/last-check.json` with
 the report, including on exit 3. Reports omit cookie names, values, domains,
-tokens and absolute paths.
+URLs, tokens and absolute paths.
 
 `doctor` counts profiles, readable stores and stale profiles. A store is stale
 if missing, unreadable, empty or entirely expired. Readable stores include empty
