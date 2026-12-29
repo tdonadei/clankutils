@@ -1,74 +1,119 @@
-# Brand
+# clankutils visual identity
 
-`clankutils` uses a 1930s rubber-hose mascot on modern bold color-block cards. The look is flat, high contrast, and local-first.
+**Direction: the local tool shop.** A little tin workshop helper, printed in two inks on strong color fields. Modern editorial type does the explaining; the cartoon does the remembering. No faux antique finish and no gloss.
 
-## Palette
+The project is a local-first toolkit for AI assistants. There are ten planned subtools, not ten shipped products. Never use the visual identity to imply hosted service, availability, integrations, or benchmarks that do not exist.
+
+## Start here
+
+![Clankutils banner: Unix tools for AI assistants](../assets/clankutils-banner.png)
+
+![All ten planned subtool cards, pictured in their signature colors](../assets/brand/tool-sheet.png)
+
+[Vector masters](../assets/brand/) | [Social card](../assets/brand/social.png) | [Square mark](../assets/clankutils-logo.png)
+
+## 1. Root identity
+
+The name is always lowercase `clankutils`; the CLI aliases are `clank` and `clankutils`. Do not capitalize the name or add a mascot name to commands.
+
+| Asset | Master | Export and usage |
+| --- | --- | --- |
+| Square mark | [mark.svg](../assets/brand/mark.svg) | 512 x 512 vector, 1024 x 1024 PNG at `assets/clankutils-logo.png`. Avatar, favicon source, small icon. |
+| Illustrated lockup | [logo.svg](../assets/brand/logo.svg) | 512 x 512 vector. Only at sizes at least 128 px with the small wordmark visible. |
+| README hero | [banner.svg](../assets/brand/banner.svg) | 1280 x 640; PNG at `assets/clankutils-banner.png`. Alt text must name the project and purpose. |
+| Social card | [social.svg](../assets/brand/social.svg) | 1200 x 630 PNG at `assets/brand/social.png`. Share as a single image, with a descriptive caption. |
+| Tool family | [tool-sheet.svg](../assets/brand/tool-sheet.svg) | 1440 x 1605 review sheet with ten complete card masters. |
+
+The icon is Clank's asymmetrical tin head, a bent antenna, two pie-cut eyes and a small ink smile. The original illustrated wordmark is set in DM Sans Bold, lowercase, with closely fitted spacing. Let the face stand alone at small sizes. Never cram the banner text into the icon. Keep the center of the square face clear of borders, badges and status dots. Use the square master at 24 px or larger; test it at 24, 32 and 64 px. Clear space around an unboxed mark should be at least the height of one eye.
+
+### Root palette
 
 | Token | Hex | Use |
 | --- | --- | --- |
-| Signal Tangerine | `#F3810D` | Primary field, banner ground, mascot cards |
-| Deep Ink | `#111318` | Type, outlines, terminal chips |
-| Crisp Cream | `#FFFDF7` | Wordmark highlight, card type on dark chips |
-| Steel | `#CBD5E1` | Secondary rules and quiet UI chrome |
-| Steel muted | `#94A3B8` | Captions and inactive marks |
+| Workshop Gold | `#F4A734` | Root field, identity and release cards |
+| Lampblack | `#181B18` | All text, ink, strokes, shoes and limbs |
+| Bone | `#FFF8E8` | Body, gloves, props, paper-like neutral background (flat only) |
 
-### Subtool accents
+Use Lampblack on every colored field. Bone on Lampblack is the dark alternative for text-only surfaces. Bone on saturated color is not a text combination. The neutral field provides breathing space, not an aged-paper illusion. The root gold is not a universal backing for tool cards.
 
-| Accent | Hex | Typical use |
-| --- | --- | --- |
-| Cobalt | `#2563EB` | `index`, `sessions` |
-| Emerald | `#10B981` | `watch`, `meter` |
-| Berry | `#E11D48` | `preflight`, `eval` |
-| Violet | `#7C3AED` | `taste`, `board`, `books`, `media` |
+### Typography
 
-Use one accent per card. Keep the tangerine field unless the card is a dedicated subtool tile.
+- Display and headings: **DM Sans Bold (700)**. Tight but not touching. No all-caps display titles.
+- Descriptions: **DM Sans Regular (400)**. Sentence case, one factual line.
+- Commands, catalog numbers and labels: **DM Mono Regular (400)**. Uppercase for small navigation labels; commands literally as typed.
+- Web fallbacks: `system-ui, sans-serif` and `ui-monospace, monospace`. Do not load a remote font at runtime just to display a README or utility.
+- Masters contain outlined lettering so exports render identically without font downloads. For editing copy, use the named fonts locally, outline again, and preserve an accessible SVG title/description plus meaningful Markdown alt text.
 
-## Typography
+## 2. Clank model
 
-- Display and UI: `Plus Jakarta Sans`
-- Code, CLI, and chips: `JetBrains Mono`
+Three flat colors only: field, Lampblack, Bone. The original vector mascot is deliberately constructed with uneven tin contours, a single crooked antenna, minimal rivets, one chest gauge and no decorative metal reflections. The outline is a hand-ink-inspired silhouette, not a rendered metal surface.
 
-Headlines are short. CLI samples use the mono face. Body copy stays sentence case.
+- Exactly two black rubber-hose arms, ending in two Bone four-digit gloves (one thumb and three fingers). Two black legs and solid shoes when a full body is shown. Never add extra hands, fingers, limbs or shadow characters.
+- Two oval pie-cut eyes, asymmetrical head contour and a simple ink smile. Minimal face details; no large glossy eyes, photorealistic surface, gradients, shadows or highlights.
+- Model sheet proportions: head width approximately 1.3x body width. In the 300-unit character drawing, main contours are 6-8 units, arm and leg hoses 17 units, details 3-5 units. Preserve the visual weight when scaling.
+- Gestures are silhouette-first: one hand presents the tool prop; the other gestures. Vary the shoulder curve, wrist, head tilt, body tilt and item angle per tool. No stock thumbs-up pose.
+- Keep all props simple, black and Bone. They should read at thumbnail size without any tiny lettering. Props are symbolic, not a representation of a screenshot or a shipped feature.
 
-## Mascot and cards
+## 3. Ten-tool family
 
-Clank is a riveted tin robot with a spring antenna, white gloves, a chest meter, a wrench, and a thumbs-up.
+One card per tool. Each owns its background, ordinal and unmistakable prop. The number is a stable catalog ordinal, not a version or completion percentage.
 
-Rules for cards:
+| No. | Tool | Field | Prop and gesture | Card line |
+| --- | --- | --- | --- | --- |
+| 01 | [preflight](../assets/brand/cards/preflight.svg) | Coral `#FF806C` | Check clipboard lifted diagonally; open palm extends outward | Check before you ship. |
+| 02 | [watch](../assets/brand/cards/watch.svg) | Acid Lime `#B9E357` | Raised pocket watch, hand to ear | Spot what changed. |
+| 03 | [index](../assets/brand/cards/index.svg) | Cornflower `#87B0F4` | Index cards angled for reading, low bent arm | Find it on disk. |
+| 04 | [taste](../assets/brand/cards/taste.svg) | Guava `#F292BD` | Bowl and leaf silhouette, presenting upward | Remember what matters. |
+| 05 | [board](../assets/brand/cards/board.svg) | Lilac `#C9B5EC` | Task board held overhead, free hand raised | Share the work. |
+| 06 | [media](../assets/brand/cards/media.svg) | Marigold `#FFAA4D` | Film reel, low sweeping arms | Make files fit. |
+| 07 | [books](../assets/brand/cards/books.svg) | Seafoam `#8DD3B8` | Ledger held steady, other hand points low | Read the receipts. |
+| 08 | [sessions](../assets/brand/cards/sessions.svg) | Sky `#A7D9E9` | Key held beside body, free hand raised | Check your sessions. |
+| 09 | [eval](../assets/brand/cards/eval.svg) | Butter `#F5D96A` | Fixture checklist raised and angled | Test the routine. |
+| 10 | [meter](../assets/brand/cards/meter.svg) | Oat `#D7C9B7` | Analog gauge held upright, measured gesture | Measure the routine. |
 
-- Anchor Clank at the bottom of the card.
-- Give Clank one signature prop for that tool.
-- Place him on a bold flat color-block card.
-- Keep the ground clean. Vintage parchment, paper grain, and sepia washes stay off the card.
-- Leave room for a short label and, when useful, a `$ clankutils --help` chip.
+Every tool card has its own accessible title and description. Never communicate the tool using color alone: the literal tool name and ordinal are mandatory. Lampblack text has computed contrast from 7.08:1 to 12.42:1 against the ten fields; root gold is 8.62:1 and Bone is 16.42:1. Do not assume arbitrary color combinations inherit these ratios.
 
-Signature props (one per tool):
+## 4. Layout and production
 
-| Tool | Prop |
-| --- | --- |
-| `preflight` | clipboard with a check stamp |
-| `watch` | pocket watch |
-| `index` | card catalog drawer |
-| `taste` | recipe tin |
-| `board` | shared chalkboard |
-| `media` | film reel |
-| `books` | ledger |
-| `sessions` | brass key |
-| `eval` | stopwatch and fixture card |
-| `meter` | analog gauge |
+### Tool card (640 x 480, 4:3)
 
-The repo logo is `assets/clankutils-logo.png` (1024x1024). The repo banner is `assets/clankutils-banner.png` (1280x640).
+- Full-bleed single flat field. No gradients, inset SaaS card inside a card, pills, faux UI badges, drop shadows or texture.
+- Left and right inset 28 px. Header at 35 px: CLANKUTILS left, stable number right, rule at 48 px. Header and rule are part of the editorial system, not app chrome.
+- Display baseline 118 px, DM Sans Bold 76 px; description baseline 154 px, 24 px regular; technical metadata baseline 185 px, 15 px mono.
+- Illustration begins below the text area and emerges from the bottom edge. Keep the face, two gloves and prop within the right/left safe area. Crop legs or lower torso only, never the face, hand or prop. Each pose and prop is separate editable geometry.
+- At a mobile width, the title remains the first readable item; the header and metadata are secondary. Pair image-only cards with the tool name and factual status in surrounding HTML or Markdown.
 
-## Voice
+### README header (1280 x 640) and social (1200 x 630)
 
-Write like a Unix man page that still has a pulse.
+Large lowercase wordmark and plain 2-line product description on the left. Gold title field, two thin horizontal rules. Clank enters from the right with a wrench; reserve the footer for the license and literal help command. Keep the root hero readable at 320 CSS px and never let the mascot obscure the text or footer. Use accurate alt text when the actual descriptive copy is outlined in the SVG.
 
-- Short sentences.
-- Concrete nouns: VM, SQLite, path, exit code.
-- Commands in backticks.
-- Zero em-dashes (`U+2014`).
-- Zero hype. State what the tool does and where the bytes live.
+The social master uses the same geometry adjusted to 1200 x 630. Use it as a launch visual only with copy stating the actual release state. A separate subtool card can accompany an implementation PR when its tests and status justify the claim.
 
-Good: `clank doctor` checks Node, sqlite, and `CLANKUTILS_HOME`.
+### Review and export
 
-Skip filler such as "seamless", "robust", and "leverage".
+Use SVG as design source, PNG as the stable GitHub/social export. No remote references, embedded scripts, external textures, or fonts loaded at runtime. Export at the exact stated dimensions; do not upscale a raster. Keep the existing root PNG filenames stable for existing links. Example local export:
+
+```sh
+inkscape assets/brand/banner.svg --export-filename=assets/clankutils-banner.png
+inkscape assets/brand/mark.svg --export-width=1024 --export-filename=assets/clankutils-logo.png
+```
+
+Check the entire card family at contact-sheet scale and each new asset at full size. Verify all copy, ordinal, prop count, colors, contrast, viewBox, crop, alt text and file path. No hidden links/scripts. Verify SVG titles/descriptions and the no-em-dash repository check before proposing changes. Brand-only changes must not add build tooling or runtime dependencies.
+
+## 5. Voice
+
+Unix man-page clarity with a little personality in the illustrations.
+
+- State a verb, object and where the data lives.
+- Use literal commands in backticks. Do not invent flags or describe a planned tool as implemented.
+- Keep headlines short. No hype, fake metrics, badges, anthropomorphic claims about the agent or generic AI marketing language.
+- Zero em-dashes (`U+2014`) in docs, source, graphics or social copy. Use a period, colon or parentheses instead.
+- Good: `clank doctor` checks Node, SQLite and the state directory.
+- Good: `watch` is planned to compare saved snapshots and report changes.
+- Avoid: "Unleash seamless agent intelligence."
+
+## 6. Reference and boundaries
+
+Visual reference for assertive color fields and emerging character silhouettes: [Abron Studio, UI Card Animation](https://dribbble.com/shots/27729352-UI-Card-Animation). The Clank vector drawing, wordmark layout, palette and tool card illustrations are original artwork for this proposal, not extracted from that reference. DM Sans and DM Mono are available under the SIL Open Font License from their upstream distributions; the SVG assets contain outlines, not distributed font binaries.
+
+This change is visual only. Do not alter the CLI, install flow, tool status, existing roadmap scope, licensing, hosting or data model to fit the design. Review assets through a pull request; do not push directly to main.
