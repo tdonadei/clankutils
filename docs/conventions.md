@@ -26,6 +26,8 @@ When a subtool ships, install a standalone symlink:
 
 Each symlink runs the same dispatcher with the tool name preselected. `clank <tool> ...` remains valid.
 
+The dispatcher loads tools from `packages/registry.ts`. Each tool lives in `packages/<tool>/index.ts` and exports `tool`. `clank <tool> --help` and `clank-<tool> --help` go to that module. A planned stub exits `2` with JSON error code `not_available`.
+
 ## JSON envelope
 
 Every command that accepts `--json` writes one JSON object to stdout.

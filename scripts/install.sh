@@ -15,7 +15,7 @@ Usage: scripts/install.sh [--only <tool>]
 
 Install clank and clankutils into ~/.local/bin.
 
-  --only <tool>  Install the core CLI for one planned subtool
+  --only <tool>  Install the core CLI and clank-<tool> for one subtool
   -h, --help     Show this help
 
 Tools: preflight watch index rolodex board media books sessions eval meter
@@ -88,14 +88,22 @@ mkdir -p "$BIN_DIR" "$HOME_DIR"
 ln -sfn "$ROOT/dist/clank.mjs" "$BIN_DIR/clank"
 ln -sfn "$ROOT/dist/clank.mjs" "$BIN_DIR/clankutils"
 
+link_tool() {
+  ln -sfn "$ROOT/dist/clank.mjs" "$BIN_DIR/clank-$1"
+}
+
 if [[ -n "$ONLY" ]]; then
   printf '%s\n' "$ONLY" > "$HOME_DIR/install-only"
-  echo "Installed core CLI for planned subtool '$ONLY'."
+  link_tool "$ONLY"
+  echo "Installed core CLI and clank-$ONLY for subtool '$ONLY'."
   echo "See docs/roadmap.md for the one-PR scope."
 else
   rm -f "$HOME_DIR/install-only"
-  echo "Installed clank and clankutils into $BIN_DIR"
-  echo "Subtools are planned. Run: clank list"
+  for tool in $TOOLS; do
+    link_tool "$tool"
+  done
+  echo "Installed clank, clankutils, and clank-<tool> links into $BIN_DIR"
+  echo "Run: clank list"
 fi
 
 echo "CLANKUTILS_HOME=$HOME_DIR"

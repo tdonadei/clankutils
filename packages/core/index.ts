@@ -10,3 +10,7 @@ export { VERSION, REQUIRED_NODE_MAJOR } from './version';
 export { which } from './which';
 export { runDoctor, OPTIONAL_BINARIES, nodeMajor } from './doctor';
 export type { DoctorReport, CheckResult } from './doctor';
+export { writeToolSuccess, writeToolFailure } from './tool';
+export type { ToolModule, ToolContext, ToolIo, ToolRunResult } from './tool';
+export { runPlanned, plannedHelp } from './planned';
+export { REGISTRY, findToolModule } from '../registry';

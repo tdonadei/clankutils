@@ -8,14 +8,14 @@ import {
   TOOLS,
   VERSION,
   failure,
+  findToolModule,
+  resolveHome,
   runDoctor,
   success,
 } from '../packages/core/index';
+import type { ToolIo, ToolModule } from '../packages/core/index';
 
-type Io = {
-  stdout: (text: string) => void;
-  stderr: (text: string) => void;
-};
+type Io = ToolIo;
 
 const defaultIo: Io = {
   stdout: (text) => {
@@ -26,21 +26,52 @@ const defaultIo: Io = {
   },
 };
 
+function stripExt(base: string): string {
+  return base.replace(/\.(mjs|cjs|js|ts)$/i, '');
+}
+
 export function invokedAs(argv1 = process.argv[1] ?? 'clank'): string {
-  const base = path.basename(argv1);
-  if (base === 'clankutils' || base.startsWith('clankutils.')) {
+  const base = stripExt(path.basename(argv1));
+  if (base === 'clankutils') {
     return 'clankutils';
+  }
+  if (base.startsWith('clank-')) {
+    const tool = findToolModule(base.slice('clank-'.length));
+    if (tool) {
+      return `clank-${tool.meta.name}`;
+    }
   }
   return 'clank';
 }
 
+function selectedTool(bin: string): ToolModule | undefined {
+  if (!bin.startsWith('clank-')) {
+    return undefined;
+  }
+  return findToolModule(bin.slice('clank-'.length));
+}
+
+function dropFirst(argv: string[], value: string): string[] {
+  const idx = argv.indexOf(value);
+  if (idx < 0) {
+    return argv.slice();
+  }
+  return argv.slice(0, idx).concat(argv.slice(idx + 1));
+}
+
 function helpText(bin: string): string {
+  const subtools = TOOLS.map((tool) => {
+    const name = tool.name.padEnd(10, ' ');
+    const status = tool.status.padEnd(9, ' ');
+    return `  ${name} ${status} ${tool.summary}`;
+  }).join('\n');
   return `${bin} ${VERSION}
 Local-VM CLI toolkit for AI assistants.
 
 Usage:
   clank [--help] [--version] <command> [options]
   clankutils [--help] [--version] <command> [options]
+  clank-<tool> [options]
 
 Commands:
   list      List planned and available tools
@@ -55,8 +86,8 @@ Options:
 State:
   CLANKUTILS_HOME   default ~/.local/share/clankutils
 
-Subtools (planned):
-  preflight  watch  index  rolodex  board  media  books  sessions  eval  meter
+Subtools:
+${subtools}
 
 Install:
   ./scripts/install.sh
@@ -97,6 +128,22 @@ function doctorHuman(report: ReturnType<typeof runDoctor>): string {
   return `${lines.join('\n')}\n`;
 }
 
+async function dispatchTool(
+  mod: ToolModule,
+  args: string[],
+  io: Io,
+  json: boolean,
+  startedAt: number,
+): Promise<number> {
+  const result = await mod.run(args, {
+    io,
+    json,
+    home: resolveHome(),
+    startedAt,
+  });
+  return result.exitCode;
+}
+
 export async function main(argv = process.argv.slice(2), io: Io = defaultIo, bin = invokedAs()): Promise<number> {
   const startedAt = Date.now();
   const json = hasFlag(argv, ['--json']);
@@ -115,7 +162,30 @@ export async function main(argv = process.argv.slice(2), io: Io = defaultIo, bin
     return exitCode;
   };
 
+  const writeVersion = (): number => {
+    if (json) {
+      writeJson(success('version', { version: VERSION }, startedAt));
+    } else {
+      io.stdout(`${VERSION}\n`);
+    }
+    return EXIT_OK;
+  };
+
   try {
+    const preselected = selectedTool(bin);
+    if (preselected) {
+      if (args.length > 0 && args.every((arg) => arg === '-V' || arg === '--version')) {
+        return writeVersion();
+      }
+      return dispatchTool(preselected, argv, io, json, startedAt);
+    }
+
+    const command = args[0];
+    const tool = command === undefined ? undefined : findToolModule(command);
+    if (tool && command !== undefined) {
+      return dispatchTool(tool, dropFirst(argv, command), io, json, startedAt);
+    }
+
     if (args.length === 0 || hasFlag(args, ['-h', '--help'])) {
       if (json) {
         writeJson(success('help', { usage: helpText(bin) }, startedAt));
@@ -126,15 +196,9 @@ export async function main(argv = process.argv.slice(2), io: Io = defaultIo, bin
     }
 
     if (hasFlag(args, ['-V', '--version'])) {
-      if (json) {
-        writeJson(success('version', { version: VERSION }, startedAt));
-      } else {
-        io.stdout(`${VERSION}\n`);
-      }
-      return EXIT_OK;
+      return writeVersion();
     }
 
-    const command = args[0];
     const rest = args.slice(1);
     const extra = unknownFlags(rest, []);
     if (extra.length > 0) {
@@ -187,8 +251,11 @@ function isDirectRun(): boolean {
   if (!entry) {
     return false;
   }
-  const base = path.basename(entry);
-  if (base === 'clank' || base === 'clankutils' || base === 'clank.ts' || base === 'clank.mjs') {
+  const base = stripExt(path.basename(entry));
+  if (base === 'clank' || base === 'clankutils') {
+    return true;
+  }
+  if (base.startsWith('clank-') && findToolModule(base.slice('clank-'.length))) {
     return true;
   }
   try {
