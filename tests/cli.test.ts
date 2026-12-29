@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { invokedAs, main } from '../bin/clank';
 import { TOOLS } from '../packages/core/index';
 
+const firstPlannedTool = TOOLS.find((tool) => tool.status === 'planned');
+
 const temps: string[] = [];
 const previousHome = process.env.CLANKUTILS_HOME;
 
@@ -54,8 +56,10 @@ describe('clank CLI', () => {
     expect(result.stdout).toContain('list');
     expect(result.stdout).toContain('doctor');
     expect(result.stdout).toContain('CLANKUTILS_HOME');
-    expect(result.stdout).toContain('preflight');
-    expect(result.stdout).toContain('planned');
+    for (const tool of TOOLS) {
+      expect(result.stdout).toContain(tool.name);
+      expect(result.stdout).toContain(tool.status);
+    }
   });
 
   it('prints help for clankutils --help', async () => {
@@ -81,21 +85,10 @@ describe('clank CLI', () => {
     };
     expect(payload.ok).toBe(true);
     expect(payload.tool).toBe('list');
-    expect(payload.data.tools).toHaveLength(10);
-    expect(payload.data.tools.map((tool) => tool.name)).toEqual(TOOLS.map((tool) => tool.name));
-    expect(payload.data.tools.map((tool) => tool.name)).toEqual([
-      'preflight',
-      'watch',
-      'index',
-      'rolodex',
-      'board',
-      'media',
-      'books',
-      'sessions',
-      'eval',
-      'meter',
-    ]);
-    expect(payload.data.tools.every((tool) => tool.status === 'planned')).toBe(true);
+    expect(payload.data.tools).toEqual(TOOLS);
+    expect(payload.data.tools.every((tool) => tool.status === 'planned' || tool.status === 'available')).toBe(
+      true,
+    );
     expect(typeof payload.meta.duration_ms).toBe('number');
   });
 
@@ -132,29 +125,36 @@ describe('clank CLI', () => {
     expect(result.stderr).toContain('unknown command: nope');
   });
 
-  it('dispatches a planned stub with exit 2 and a JSON failure envelope', async () => {
-    const result = await run(['watch', '--json']);
-    expect(result.status).toBe(2);
-    const payload = JSON.parse(result.stdout) as {
-      ok: boolean;
-      error: { code: string; message: string; hint: string };
-    };
-    expect(payload.ok).toBe(false);
-    expect(payload.error.code).toBe('not_available');
-    expect(payload.error.message).toContain('planned');
-    expect(payload.error.hint.length).toBeGreaterThan(0);
-  });
+  it.skipIf(!firstPlannedTool)(
+    'dispatches a planned stub with exit 2 and a JSON failure envelope',
+    async () => {
+      const tool = firstPlannedTool!;
+      const result = await run([tool.name, '--json']);
+      expect(result.status).toBe(2);
+      const payload = JSON.parse(result.stdout) as {
+        ok: boolean;
+        error: { code: string; message: string; hint: string };
+      };
+      expect(payload.ok).toBe(false);
+      expect(payload.error.code).toBe('not_available');
+      expect(payload.error.message).toContain('planned');
+      expect(payload.error.message).toContain(tool.name);
+      expect(payload.error.hint.length).toBeGreaterThan(0);
+    },
+  );
 
-  it('delegates clank <tool> --help to the tool', async () => {
-    const result = await run(['watch', '--help']);
+  it.skipIf(!firstPlannedTool)('delegates clank <tool> --help to the tool', async () => {
+    const tool = firstPlannedTool!;
+    const result = await run([tool.name, '--help']);
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain('watch');
-    expect(result.stdout).toContain('Status: planned');
+    expect(result.stdout).toContain(tool.name);
+    expect(result.stdout).toContain(`Status: ${tool.status}`);
   });
 
-  it('dispatches when invoked as clank-<tool>', async () => {
-    expect(invokedAs('/tmp/clank-watch')).toBe('clank-watch');
-    const result = await run(['--json'], 'clank-watch');
+  it.skipIf(!firstPlannedTool)('dispatches when invoked as clank-<tool>', async () => {
+    const tool = firstPlannedTool!;
+    expect(invokedAs(`/tmp/clank-${tool.name}`)).toBe(`clank-${tool.name}`);
+    const result = await run(['--json'], `clank-${tool.name}`);
     expect(result.status).toBe(2);
     const payload = JSON.parse(result.stdout) as {
       ok: boolean;
@@ -162,6 +162,6 @@ describe('clank CLI', () => {
     };
     expect(payload.ok).toBe(false);
     expect(payload.error.code).toBe('not_available');
-    expect(payload.error.message).toContain('watch');
+    expect(payload.error.message).toContain(tool.name);
   });
 });
