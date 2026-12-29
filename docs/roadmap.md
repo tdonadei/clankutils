@@ -1,6 +1,6 @@
 # Roadmap
 
-Ten local-VM subtools. Each tool is one PR against this scaffold. Status for every tool is **Planned** until that PR lands.
+All ten subtools are **available**. Run `clank list --json` to check the installed catalog. The phases below record the original scope and acceptance criteria. Follow each tool link for current usage.
 
 Shared rules for every PR:
 
@@ -14,11 +14,9 @@ Inter-bot messaging stays in Switchboard.
 
 ## Phase 1
 
-### 1. `preflight`
+### 1. [`preflight`](tools/preflight.md) (Available)
 
-One-PR scope: a local checker that scans files before an assistant publishes, posts, or commits.
-
-Proposed CLI:
+A local checker that scans files before an assistant publishes, posts, or commits.
 
 ```bash
 clank preflight scan <path> [--json]
@@ -51,11 +49,9 @@ Acceptance criteria:
 - `--json` uses the uniform envelope
 - Clean fixtures exit `0`
 
-### 2. `watch`
+### 2. [`watch`](tools/watch.md) (Available)
 
-One-PR scope: a local SQLite watcher that diffs web pages, JSON endpoints, and RSS feeds.
-
-Proposed CLI:
+A local SQLite watcher that diffs web pages, JSON endpoints, and RSS feeds.
 
 ```bash
 clank watch add <url> [--kind auto|html|json|rss] [--json]
@@ -78,11 +74,9 @@ Acceptance criteria:
 - `--changed-only --json` returns only targets whose hash changed
 - Fetch and parse errors exit `1` and leave prior snapshots intact
 
-### 3. `index`
+### 3. [`index`](tools/index.md) (Available)
 
-One-PR scope: local workspace and PDF full-text search using SQLite FTS5.
-
-Proposed CLI:
+Local workspace and PDF full-text search using SQLite FTS5.
 
 ```bash
 clank index build [root] [--json]
@@ -106,11 +100,9 @@ Acceptance criteria:
 
 ## Phase 2
 
-### 4. `rolodex`
+### 4. [`rolodex`](tools/rolodex.md) (Available)
 
-One-PR scope: a local SQLite notebook about the people in the user's life: likes and dislikes, dietary rules, clothing sizes, gift ideas, and trips.
-
-Proposed CLI:
+A local SQLite notebook for preferences, dietary rules, clothing sizes, gift ideas, and trips.
 
 ```bash
 clank rolodex person add <name> [--json]
@@ -135,11 +127,9 @@ Acceptance criteria:
 - `query` returns matching people and related notebook fields
 - `--json` list, show, and query payloads are stable and documented in `--help`
 
-### 5. `board`
+### 5. [`board`](tools/board.md) (Available)
 
-One-PR scope: shared-VM team state for assistants that share one filesystem: checklists, digests, and an artifact bus.
-
-Proposed CLI:
+Checklists, digests, and artifacts for assistants that share one VM and filesystem.
 
 ```bash
 clank board status [--json]
@@ -166,11 +156,9 @@ Acceptance criteria:
 - `status` summarizes open checklist items, latest digest time, and artifact count
 - Concurrent writes succeed under WAL and `busy_timeout`
 
-### 6. `media`
+### 6. [`media`](tools/media.md) (Available)
 
-One-PR scope: deterministic local media transforms for assistant artifacts.
-
-Proposed CLI:
+Deterministic local media transforms for assistant artifacts.
 
 ```bash
 clank media webp <input> --target-kb <n> [--out <path>] [--json]
@@ -199,11 +187,9 @@ Acceptance criteria:
 
 ## Phase 3
 
-### 7. `books`
+### 7. [`books`](tools/books.md) (Available)
 
-One-PR scope: a local finance and receipt warehouse built from bank CSVs, PDF statements, and receipt files.
-
-Proposed CLI:
+A local finance and receipt warehouse built from bank CSVs, PDF statements, and receipt files.
 
 ```bash
 clank books import csv <file> [--json]
@@ -228,11 +214,9 @@ Acceptance criteria:
 - `report` totals inflows, outflows, and receipt coverage for the requested month
 - No network calls; all parsing stays on the VM
 
-### 8. `sessions`
+### 8. [`sessions`](tools/sessions.md) (Available)
 
-One-PR scope: a health checker for persistent VM browser profiles, logins, and cookies.
-
-Proposed CLI:
+A health checker for persistent VM browser profiles, logins, and cookies.
 
 ```bash
 clank sessions list [--json]
@@ -254,11 +238,9 @@ Acceptance criteria:
 - `--json` never prints cookie values or tokens
 - `doctor` summarizes profile count, readable stores, and stale profiles
 
-### 9. `eval`
+### 9. [`eval`](tools/eval.md) (Available)
 
-One-PR scope: a local regression and benchmark harness for skills and scripts against saved fixtures.
-
-Proposed CLI:
+A local regression and benchmark harness for skills and scripts against saved fixtures.
 
 ```bash
 clank eval list [--json]
@@ -280,11 +262,9 @@ Acceptance criteria:
 - `run --all` reports pass, fail, and duration per case
 - `--json` includes case name, ok flag, and `duration_ms`
 
-### 10. `meter`
+### 10. [`meter`](tools/meter.md) (Available)
 
-One-PR scope: local routine telemetry for assistants: no-change rates, script failures, and a `/workspace` disk and cache report.
-
-Proposed CLI:
+Local reports on no-change rates, script failures, and disk and cache use under `/workspace`.
 
 ```bash
 clank meter record <name> --status ok|fail|nochange [--json]
@@ -305,13 +285,9 @@ Acceptance criteria:
 - `--json` report includes rates as numbers between 0 and 1
 - The tool reads local files only
 
-## Scaffold (this PR)
-
-Already in tree:
+## Shared core
 
 - Shared core: JSON envelope, `CLANKUTILS_HOME`, SQLite opener, exit codes, catalog
 - `clank` / `clankutils` with `--help`, `--version`, `list`, and `doctor`
-- Installer skeleton for whole-kit and `--only <tool>`
-- CI: `typecheck`, `test`, `build` on Node 24
-
-Next: one PR per subtool, starting with `preflight`. Each PR edits only that tool's directory, tests, and docs.
+- Installer for the whole kit and `--only <tool>`
+- CI runs `typecheck`, `test` and `build` on Node 24 with `poppler-utils` for PDF tests

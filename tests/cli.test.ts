@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invokedAs, main } from '../bin/clank';
 import { TOOLS } from '../packages/core/index';
 
@@ -17,6 +17,7 @@ const temps: string[] = [];
 const previousHome = process.env.CLANKUTILS_HOME;
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   if (previousHome === undefined) {
     delete process.env.CLANKUTILS_HOME;
   } else {
@@ -31,6 +32,15 @@ function tempHome(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clank-home-'));
   temps.push(dir);
   process.env.CLANKUTILS_HOME = dir;
+  return dir;
+}
+
+function fakePath(scripts: Record<string, string>): string {
+  const dir = tempHome();
+  vi.stubEnv('PATH', dir);
+  for (const [name, script] of Object.entries(scripts)) {
+    fs.writeFileSync(path.join(dir, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+  }
   return dir;
 }
 
@@ -161,7 +171,8 @@ describe('clank CLI', () => {
     expect(typeof payload.meta.duration_ms).toBe('number');
   });
 
-  it('runs doctor as JSON', async () => {
+  it('reports missing helpers and affected tools without failing doctor', async () => {
+    fakePath({});
     const result = await run(['doctor', '--json']);
     expect(result.status).toBe(0);
     const payload = JSON.parse(result.stdout) as {
@@ -183,9 +194,51 @@ describe('clank CLI', () => {
     expect(payload.data.sqlite.ok).toBe(true);
     expect(payload.data.home.ok).toBe(true);
     expect(payload.data.home.path).toBe(process.env.CLANKUTILS_HOME);
-    expect(payload.data.binaries.pdftotext?.required).toBe(false);
-    expect(payload.data.binaries.cwebp?.required).toBe(false);
-    expect(payload.data.binaries.ffmpeg?.required).toBe(false);
+    const missing = { ok: false, required: false, path: null, reason: 'missing' };
+    expect(payload.data.binaries).toMatchObject({
+      pdftotext: { ...missing, tools: ['index', 'books'], detail: expect.stringContaining('poppler-utils') },
+      pdftoppm: { ...missing, tools: ['media'], detail: expect.stringContaining('html-png') },
+      cwebp: { ...missing, tools: [], detail: expect.stringContaining('libwebp') },
+      ffmpeg: { ...missing, tools: ['media'], detail: expect.stringContaining('libwebp') },
+      weasyprint: { ...missing, tools: ['media'], detail: expect.stringContaining('--allowed-protocols') },
+      python3: { ...missing, tools: ['watch'], detail: expect.stringContaining('RSS') },
+    });
+  });
+
+  it('recognizes WebP without cwebp and checks WeasyPrint protocol support', async () => {
+    const dir = fakePath({
+      pdftotext: 'exit 0',
+      pdftoppm: 'exit 0',
+      python3: 'exit 0',
+      ffmpeg: '[ "$*" = "-hide_banner -encoders" ] && echo " V....D libwebp WebP image"',
+      weasyprint: '[ "$*" = "--help" ] && echo "  --allowed-protocols PROTOCOLS"',
+    });
+    const result = await run(['doctor', '--json']);
+    expect(result.status).toBe(0);
+    const { binaries } = JSON.parse(result.stdout).data;
+    for (const name of ['pdftotext', 'pdftoppm', 'python3', 'ffmpeg', 'weasyprint']) {
+      expect(binaries[name]).toMatchObject({ ok: true, reason: 'found', path: path.join(dir, name) });
+    }
+    expect(binaries.cwebp.ok).toBe(false);
+    expect(binaries.ffmpeg.capability).toMatchObject({ name: 'libwebp', ok: true });
+    expect(binaries.weasyprint.capability).toMatchObject({ name: '--allowed-protocols', ok: true });
+  });
+
+  it('distinguishes missing features from a failed probe and keeps doctor usable', async () => {
+    fakePath({
+      ffmpeg: 'echo " V....D libwebp_anim libwebp WebP image"',
+      weasyprint: 'echo "unsupported"',
+    });
+    const result = await run(['doctor', '--json']);
+    expect(result.status).toBe(0);
+    const { binaries } = JSON.parse(result.stdout).data;
+    for (const name of ['ffmpeg', 'weasyprint']) {
+      expect(binaries[name]).toMatchObject({ ok: true, capability: { ok: false, reason: 'missing' } });
+    }
+    fakePath({ ffmpeg: 'echo " V....D libwebp WebP image"\nexit 1' });
+    const failed = await run(['doctor', '--json']);
+    expect(failed.status).toBe(0);
+    expect(JSON.parse(failed.stdout).data.binaries.ffmpeg.capability).toMatchObject({ ok: false, reason: 'probe_failed' });
   });
 
   it('rejects unknown commands with exit 2', async () => {

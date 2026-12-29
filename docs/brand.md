@@ -2,9 +2,9 @@
 
 ![clankutils, Unix tools for AI assistants. Clank strides forward with a wrench and gives a thumbs-up.](../assets/clankutils-banner.png)
 
-`clankutils` is a local-first Unix toolkit for AI assistants. The shared CLI ships `list` and `doctor`. **All ten subtools are planned.** Keep the status visible when a card leaves this page. The [roadmap](roadmap.md) defines the scope of each tool.
+`clankutils` is a local-first Unix toolkit for AI assistants. The shared CLI ships `list` and `doctor`. **All ten subtools are available.** Keep the status visible when a card leaves this page. The [roadmap](roadmap.md) defines the scope of each tool.
 
-![Ten planned tools in catalog order. The top row shows preflight, watch, index, rolodex and board. The bottom row shows media, books, sessions, eval and meter.](../assets/brand/tool-sheet.png)
+![Ten available tools in catalog order. The top row shows preflight, watch, index, rolodex and board. The bottom row shows media, books, sessions, eval and meter.](../assets/brand/tool-sheet.png)
 
 ## The workshop
 
@@ -33,11 +33,11 @@ Use the face alone at small sizes. The square mark drops the corner rivets. Leav
 
 Use **Lilita One** for the name and tool titles, **DM Sans** for descriptive copy and **DM Mono Medium** for catalog numbers, status and commands. Use sentence case for descriptions. Set commands exactly as typed. For live text, fall back to system sans and monospace.
 
-The SVGs contain outlines. To change a line, set it locally, outline it and align the first visible stroke to the grid. Update its `aria-label`, the SVG title and description, and the equivalent text in this guide. Keep the copy concrete. Describe a planned action without announcing availability. Avoid em dashes, invented flags, performance claims and service promises.
+The SVGs contain outlines. To change a line, set it locally, outline it and align the first visible stroke to the grid. Update its `aria-label`, the SVG title and description, and the equivalent text in this guide. Keep the copy concrete. Match each status to `clank list --json`. Avoid em dashes, invented flags, performance claims and service promises.
 
 ## The ten machines
 
-The number gives the catalog position. Each card carries its own planned status in words. Lampblack contrast ranges from 7.25:1 to 13.11:1 on the ten fields. It measures 10.25:1 on Workshop Gold and 17.35:1 on Bone.
+The number gives the catalog position. Each card carries the word **AVAILABLE**. Lampblack contrast ranges from 7.25:1 to 13.11:1 on the ten fields. It measures 10.25:1 on Workshop Gold and 17.35:1 on Bone.
 
 | No. | Card master | Field | Character | Card line |
 | --- | --- | --- | --- | --- |
