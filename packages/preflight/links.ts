@@ -1,4 +1,4 @@
-import { sensitive } from './text';
+import { httpUrls, sensitive } from './text';
 import type { Finding } from './text';
 
 type Location = { file: string; line: number };
@@ -9,11 +9,10 @@ export function extractLinks(file: string, lines: string[]): Target[] {
   const targets: Target[] = [];
   lines.forEach((text, index) => {
     const cookieHeader = /\bcookie\s*:/i.test(text);
-    for (const match of text.matchAll(/\bhttps?:\/\/(?:[^\s<>"'\x60()]|\([^\s()]*\))+/gi)) {
-      const prefix = text.slice(Math.max(0, match.index - 128), match.index);
+    for (const { index: start, url } of httpUrls(text)) {
+      const prefix = text.slice(Math.max(0, start - 128), start);
       const blocked = cookieHeader || (/[:=]\s*["']?$/.test(prefix) && sensitive(prefix));
-      const url = blocked ? null : match[0].replace(/[.,;:!?\]}]+$/, '');
-      targets.push({ file, line: index + 1, url });
+      targets.push({ file, line: index + 1, url: blocked ? null : url });
     }
   });
   return targets;
