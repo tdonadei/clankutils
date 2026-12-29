@@ -1,9 +1,15 @@
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as esbuild from 'esbuild';
 import { afterEach, describe, expect, it } from 'vitest';
 import { invokedAs, main } from '../bin/clank';
 import { TOOLS } from '../packages/core/index';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const LARGE_JSON_BYTES = 512 * 1024;
 
 const firstPlannedTool = TOOLS.find((tool) => tool.status === 'planned');
 
@@ -45,6 +51,69 @@ async function run(args: string[], bin = 'clank') {
     bin,
   );
   return { status, stdout, stderr };
+}
+
+async function buildFixture(): Promise<string> {
+  const outfile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'clank-flush-')), 'large-json-exit.mjs');
+  temps.push(path.dirname(outfile));
+  await esbuild.build({
+    absWorkingDir: root,
+    entryPoints: ['tests/fixtures/large-json-exit.ts'],
+    outfile,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node24',
+    logLevel: 'silent',
+  });
+  return outfile;
+}
+
+function collect(stream: NodeJS.ReadableStream): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    stream.on('data', (chunk) => {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    });
+    stream.on('error', reject);
+    stream.on('end', () => {
+      resolve(Buffer.concat(chunks).toString('utf8'));
+    });
+  });
+}
+
+async function spawnCli(
+  script: string,
+  env: NodeJS.ProcessEnv,
+): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  const child = spawn(process.execPath, [script], {
+    cwd: root,
+    env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  // Delay the reader so a pipe fills. Node's default drain can otherwise
+  // hide truncation when process.exit drops buffered writes.
+  const reader = spawn(
+    process.execPath,
+    ['-e', 'setTimeout(() => { process.stdin.pipe(process.stdout); }, 200);'],
+    { stdio: ['pipe', 'pipe', 'inherit'] },
+  );
+  child.stdout.pipe(reader.stdin);
+  const stdoutPromise = collect(reader.stdout);
+  const stderrPromise = collect(child.stderr);
+  const status = await new Promise<number | null>((resolve, reject) => {
+    child.on('error', reject);
+    child.on('close', resolve);
+  });
+  await new Promise<number | null>((resolve, reject) => {
+    reader.on('error', reject);
+    reader.on('close', resolve);
+  });
+  return {
+    status,
+    stdout: await stdoutPromise,
+    stderr: await stderrPromise,
+  };
 }
 
 describe('clank CLI', () => {
@@ -164,4 +233,20 @@ describe('clank CLI', () => {
     expect(payload.error.code).toBe('not_available');
     expect(payload.error.message).toContain(tool.name);
   });
+
+  it('flushes piped JSON larger than 64 KiB and keeps the exit code', async () => {
+    const script = await buildFixture();
+    const result = await spawnCli(script, process.env);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(Buffer.byteLength(result.stdout, 'utf8')).toBeGreaterThan(64 * 1024);
+    const payload = JSON.parse(result.stdout) as {
+      ok: boolean;
+      tool: string;
+      data: { pad: string };
+    };
+    expect(payload.ok).toBe(true);
+    expect(payload.tool).toBe('flush');
+    expect(payload.data.pad).toHaveLength(LARGE_JSON_BYTES);
+  }, 10_000);
 });

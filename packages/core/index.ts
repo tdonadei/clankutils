@@ -1,5 +1,6 @@
 export { EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, EXIT_CHECK } from './exit';
 export type { ExitCode } from './exit';
+export { exitAfterFlush, flushStdio } from './stdio';
 export { success, failure, printJson } from './envelope';
 export type { JsonSuccess, JsonFailure, JsonEnvelope, JsonError } from './envelope';
 export { defaultHome, resolveHome, ensureHome, homeWritable } from './home';
