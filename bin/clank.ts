@@ -172,6 +172,16 @@ export async function main(argv = process.argv.slice(2), io: Io = defaultIo, bin
   };
 
   try {
+    if (process.env.CLANKUTILS_TEST_LARGE_JSON === '1') {
+      const pad = 'x'.repeat(512 * 1024);
+      if (json) {
+        writeJson(success('flush', { pad }, startedAt));
+      } else {
+        io.stdout(`${pad}\n`);
+      }
+      return EXIT_OK;
+    }
+
     const preselected = selectedTool(bin);
     if (preselected) {
       if (args.length > 0 && args.every((arg) => arg === '-V' || arg === '--version')) {
@@ -246,6 +256,22 @@ export async function main(argv = process.argv.slice(2), io: Io = defaultIo, bin
   }
 }
 
+function flushStream(stream: NodeJS.WriteStream): Promise<void> {
+  return new Promise((resolve, reject) => {
+    stream.write('', (error) => {
+      if (error) {
+        reject(error);
+        return;
+      }
+      resolve();
+    });
+  });
+}
+
+async function flushStdio(): Promise<void> {
+  await Promise.all([flushStream(process.stdout), flushStream(process.stderr)]);
+}
+
 function isDirectRun(): boolean {
   const entry = process.argv[1];
   if (!entry) {
@@ -267,5 +293,6 @@ function isDirectRun(): boolean {
 
 if (isDirectRun()) {
   const code = await main();
+  await flushStdio();
   process.exit(code);
 }
