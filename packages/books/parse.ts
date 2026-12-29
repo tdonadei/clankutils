@@ -87,6 +87,6 @@ export function receipt(source: Buffer) {
   const pdf = source.subarray(0, 5).toString() === '%PDF-';
   const text = pdf ? pdfText(source) : isUtf8(source) ? source.toString('utf8') : '';
   const day = text.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0];
-  const total = text.match(/^[ \t]*(?:grand[ \t]+)?total\b(?:[ \t]*:)?[ \t]*(?:\$[ \t]*)?(\d+(?:\.\d{1,2})?)[ \t]*$/im)?.[1];
-  return { date: date(day ?? ''), total_cents: cents(total ?? '') };
+  const total = text.match(/^[ \t]*(?:grand[ \t]+)?total\b(?:[ \t]*:)?[ \t]*(?:\$[ \t]*)?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)[ \t]*$/im)?.[1];
+  return { date: date(day ?? ''), total_cents: cents(total?.replaceAll(',', '') ?? '') };
 }

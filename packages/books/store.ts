@@ -31,6 +31,7 @@ export async function openBooks(root: string) {
       hash TEXT NOT NULL REFERENCES imports(hash),
       date TEXT NOT NULL, amount_cents INTEGER NOT NULL, description TEXT NOT NULL
     );
+    CREATE INDEX IF NOT EXISTS transactions_date ON transactions(date);
     CREATE TABLE IF NOT EXISTS receipts (
       hash TEXT PRIMARY KEY REFERENCES imports(hash),
       date TEXT, total_cents INTEGER
@@ -39,7 +40,31 @@ export async function openBooks(root: string) {
   return db;
 }
 
-export function importSource(db: DatabaseSync, root: string, kind: Kind, file: string) {
+function rowKey(row: Record<string, unknown>) {
+  const description = String(row.description).normalize().trim().replace(/\s+/g, ' ').toLowerCase();
+  return `${row.date}/${row.amount_cents}/${description}`;
+}
+
+function withoutOverlaps(db: DatabaseSync, rows: ReturnType<typeof statement>) {
+  // Count only earlier sources. Each booked row can exclude one incoming copy.
+  const prior = new Map<string, number>();
+  const onDate = db.prepare('SELECT date, amount_cents, description FROM transactions WHERE account_id = 1 AND date = ?');
+  for (const day of new Set(rows.map((row) => row.date))) {
+    for (const row of onDate.iterate(day)) {
+      const key = rowKey(row);
+      prior.set(key, (prior.get(key) ?? 0) + 1);
+    }
+  }
+  return rows.filter((row) => {
+    const key = rowKey(row);
+    const remaining = prior.get(key);
+    if (!remaining) return true;
+    prior.set(key, remaining - 1);
+    return false;
+  });
+}
+
+export function importSource(db: DatabaseSync, root: string, kind: Kind, file: string, allowOverlap = false) {
   if (!fs.statSync(file).isFile()) {
     throw new ImportError('Expected a regular file', 'Pass a local statement or receipt file.');
   }
@@ -48,8 +73,16 @@ export function importSource(db: DatabaseSync, root: string, kind: Kind, file: s
   const hash = createHash('sha256').update(source).digest('hex');
   const copy = path.join(root, 'sources', hash);
   const lookup = db.prepare('SELECT kind, path FROM imports WHERE hash = ?');
-  const previous = lookup.get(hash);
-  if (previous) return { ...previous, hash, duplicate: true, transactions: 0 };
+  function duplicate() {
+    const previous = lookup.get(hash);
+    if (!previous) return;
+    if (previous.kind !== kind) {
+      throw new ImportError(`File already imported as ${previous.kind}`, 'Use the original import kind for these bytes.');
+    }
+    return { kind, path: previous.path, hash, duplicate: true, transactions: 0, skipped: 0 };
+  }
+  const previous = duplicate();
+  if (previous) return previous;
 
   const rows = kind === 'receipt' ? [] : statement(kind, source);
   const sale = kind === 'receipt' ? receipt(source) : null;
@@ -58,11 +91,12 @@ export function importSource(db: DatabaseSync, root: string, kind: Kind, file: s
   db.exec('BEGIN IMMEDIATE');
   try {
     // A concurrent writer may have finished while we parsed the file.
-    const existing = lookup.get(hash);
+    const existing = duplicate();
     if (existing) {
       db.exec('COMMIT');
-      return { ...existing, hash, duplicate: true, transactions: 0 };
+      return existing;
     }
+    const accepted = sale || allowOverlap ? rows : withoutOverlaps(db, rows);
     db.prepare('INSERT INTO imports (hash, kind, path) VALUES (?, ?, ?)').run(hash, kind, copy);
     if (sale) {
       db.prepare('INSERT INTO receipts (hash, date, total_cents) VALUES (?, ?, ?)').run(hash, sale.date, sale.total_cents);
@@ -72,14 +106,14 @@ export function importSource(db: DatabaseSync, root: string, kind: Kind, file: s
         INSERT INTO transactions (account_id, hash, date, amount_cents, description)
         VALUES (1, ?, ?, ?, ?)
       `);
-      for (const row of rows) insert.run(hash, row.date, row.amount_cents, row.description);
+      for (const row of accepted) insert.run(hash, row.date, row.amount_cents, row.description);
     }
     fs.mkdirSync(path.dirname(copy), { recursive: true, mode: 0o700 });
     fs.writeFileSync(temporary, source, { flag: 'wx', mode: 0o600, flush: true });
     fs.renameSync(temporary, copy);
     archived = true;
     db.exec('COMMIT');
-    return { kind, hash, path: copy, duplicate: false, transactions: rows.length };
+    return { kind, hash, path: copy, duplicate: false, transactions: accepted.length, skipped: rows.length - accepted.length };
   } catch (error) {
     if (db.isTransaction) {
       fs.rmSync(archived ? copy : temporary, { force: true });
@@ -89,14 +123,18 @@ export function importSource(db: DatabaseSync, root: string, kind: Kind, file: s
   }
 }
 
-export function list(db: DatabaseSync) {
+export function list(db: DatabaseSync, month: string | null, limit: number | null) {
   db.exec('BEGIN');
   const transactions = db.prepare(`
-    SELECT date, amount_cents, description FROM transactions ORDER BY date, id
-  `).all();
+    SELECT date, amount_cents, description FROM transactions
+    WHERE $month IS NULL OR substr(date, 1, 7) = $month
+    ORDER BY date, id LIMIT $limit
+  `).all({ $month: month, $limit: limit ?? -1 });
   const receipts = db.prepare(`
-    SELECT date, total_cents, path, hash FROM receipts JOIN imports USING (hash) ORDER BY date, hash
-  `).all();
+    SELECT date, total_cents, path, hash FROM receipts JOIN imports USING (hash)
+    WHERE $month IS NULL OR substr(date, 1, 7) = $month
+    ORDER BY date, hash LIMIT $limit
+  `).all({ $month: month, $limit: limit ?? -1 });
   db.exec('COMMIT');
   return { transactions, receipts };
 }
