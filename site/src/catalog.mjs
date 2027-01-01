@@ -128,8 +128,8 @@ clank books report`,
     result: 'The report groups outcomes by routine. A fresh sync entry shows one run with no change. Record ok and fail events to compare rates.',
     tip: 'Routines need to record their own outcomes. The separate clank meter disk command samples the filesystem containing /workspace and measures the tool cache.',
   },
-].map((tool, i) => ({
-  ...tool, name: tool.slug, number: String(i + 1).padStart(2, '0'),
+].map(tool => ({
+  ...tool, name: tool.slug,
   guide: doc('tools/' + tool.slug),
 }))
 

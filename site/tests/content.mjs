@@ -15,16 +15,26 @@ assert.ok(read('roadmap/index.html').includes(checked))
 assert.match(read('install/index.html'),/git clone https:\/\/github.com\/clankutils\/clankutils\.git/)
 assert.match(read('core/index.html'),/@clankutils\/core npm package is planned/)
 assert.match(read('ticker/index.html'),/Your vitals on the wire\./)
+const stamp = /\d+\s*\/\s*\d+|\bavailable\b/i
+const cards = read('index.html').match(/<a class="plate"[^>]*>.*?<\/a>/gs)
+assert.equal(cards.length,tools.length)
+for (const card of cards) assert.doesNotMatch(card,stamp)
 for (const item of [core,...tools,...apps]) {
-  const url = (item.number ? 'tools/' : '') + item.slug + '/'
+  const index = tools.indexOf(item)
+  const url = (index >= 0 ? 'tools/' : '') + item.slug + '/'
   assert.match(item.ref,/^[a-f\d]{7,40}$/)
   const detail = read(url+'index.html')
   assert.ok(detail.includes(repo(item.slug)))
   assert.ok(read('index.html').includes('href="/'+url+'"'))
   assert.ok(detail.includes(item.example.replaceAll('&','&amp;')))
-  if (item.number) {
+  if (index >= 0) {
     assert.ok(detail.includes(kit+'/blob/main/docs/tools/'+item.slug+'.md'))
-    assert.ok(detail.includes('Available in the private kit'))
+  }
+  if (index >= 0 || item === core) {
+    const heading = detail.match(/<div class="product-inner">.*?<\/h1>/s)[0]
+    assert.doesNotMatch(heading,stamp)
+    const next = tools[(index+1) % tools.length]
+    assert.ok(detail.includes('href="/tools/'+next.slug+'/">Next · '+next.name))
   }
 }
 
