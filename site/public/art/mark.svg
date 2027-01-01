@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">clankutils mark</title>
+  <desc id="desc">Clank with a tilted tin head, a bent antenna and pie-cut eyes on workshop gold.</desc>
+  <rect x="0" y="0" width="512" height="512" fill="#FFB52E" />
+  <g id="emblem" transform="translate(-82 47) scale(1.6)">
+    <g id="clank-head">
+      <path fill="#FFFAED" stroke="#171614" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" d="M174 79L150 36L164 31L190 74Z" />
+      <ellipse cx="153" cy="28" rx="17" ry="17" fill="#171614" stroke="#171614" stroke-width="2" />
+      <path fill="#171614" d="M136 97C137 53 212 53 220 86Z" />
+      <path fill="#FFFAED" d="M148 85C154 61 199 60 211 82Z" />
+      <path fill="#FFFAED" d="M140 30C136 13 163 9 166 26C161 22 159 34 145 27Q144 33 149 36Q141 35 140 30Z" />
+      <path fill="#FFFAED" stroke="#171614" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" d="M299 111C354 86 364 177 309 176ZM137 143C96 131 81 148 84 176C87 201 101 212 136 202Z" />
+      <path fill="#FFFAED" stroke="#171614" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" d="M117 147C139 162 136 206 110 204C81 201 75 153 96 147Q105 142 117 147Z" />
+      <path fill="none" stroke="#171614" stroke-width="4.6" stroke-linejoin="round" stroke-linecap="round" d="M94 166L98 187M103 159L109 191M114 162L118 183M325 118Q338 130 334 151M317 121Q327 137 325 156" />
+      <path fill="#FFFAED" stroke="#171614" stroke-width="6.5" stroke-linejoin="round" stroke-linecap="round" d="M117 144C114 114 130 96 155 88C187 77 233 71 271 72C296 73 304 85 310 111L323 185Q330 223 295 231Q203 258 151 247C121 242 128 206 122 203C142 195 134 145 117 144Z" />
+      <path fill="#FFFAED" stroke="#171614" stroke-width="4.7" stroke-linejoin="round" stroke-linecap="round" d="M149 140C148 121 157 111 173 106C199 98 241 94 264 94C282 94 286 105 291 121L304 184C308 204 299 212 282 218C271 221 255 243 231 246C205 251 188 237 178 236C163 234 160 227 158 210Z" />
+      <path fill="#171614" d="M169 140C166 120 184 107 200 122C182 116 175 128 169 140ZM227 115C229 95 252 99 258 111C245 103 236 105 227 115Z" />
+      <g transform="translate(192 155) rotate(-21) scale(1.06)">
+        <path fill="#171614" d="M-14 -6C-13 -35 14 -36 15 -1C16 33 -10 36 -14 8L3 -1Z" />
+      </g>
+      <g transform="translate(246 138) rotate(-21) scale(0.98)">
+        <path fill="#171614" d="M-14 -6C-13 -35 14 -36 15 -1C16 33 -10 36 -14 8L3 -1Z" />
+      </g>
+      <ellipse cx="240" cy="173" rx="14.5" ry="10" fill="#171614" transform="rotate(-22 240 173)" />
+      <ellipse cx="236" cy="170" rx="6.2" ry="3.3" fill="#FFFAED" transform="rotate(-26 236 170)" />
+      <path fill="#171614" d="M164 191C168 180 179 176 191 183Q183 182 180 185C203 199 250 203 277 176C273 192 260 234 229 236C202 238 191 203 175 187Q168 188 164 191Z" />
+      <path fill="#FFB52E" d="M202 214Q212 206 225 218Q223 213 218 210C226 207 240 208 247 221C233 236 214 233 202 214Z" />
+    </g>
+  </g>
+</svg>

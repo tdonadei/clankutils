@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="330" viewBox="0 0 460 330" role="img" aria-labelledby="exchange-title">
+<title id="exchange-title">A ringing exchange, two patched sockets and a loose jack</title>
+<defs>
+  <g id="socket">
+    <circle r="10.8"/><circle r="8.4" fill="#FFFAED"/><circle r="6.2"/>
+    <path d="M-3.7 1Q0 5 4 0Q1 8-3.7 1" fill="#FFCB54"/>
+  </g>
+  <g id="lamps">
+    <rect x="-9.6" y="-8" width="19.2" height="16" rx="6"/>
+    <path d="M-6 3V-1Q-6-5-2-5H2Q6-5 6-1V3Z" fill="#FFFAED"/>
+  </g>
+  <g id="row">
+    <use href="#socket" x="23"/><use href="#socket" x="50"/><use href="#socket" x="77"/><use href="#socket" x="104"/><use href="#socket" x="131"/><use href="#socket" x="158"/><use href="#socket" x="185"/>
+  </g>
+  <g id="toggle">
+    <ellipse cy="2" rx="9.5" ry="5.5"/>
+    <ellipse rx="9" ry="4.8" fill="#FFFAED" stroke="#201E1B" stroke-width="2"/>
+    <path d="M-2 1L-5-11H1L2 0Z"/>
+    <path d="M-6-8C-9-9-12-19-8-20Q-3-23 0-21C3-18 4-13 2-10Q0-7-6-8"/>
+    <path d="M-8-17Q-6-20-2-19L-6-16L-5-12Z" fill="#FFFAED"/>
+  </g>
+  <g id="plug">
+    <path fill="#201E1B" d="M-10 0C-10-13 1-17 6-14L16-8C21-9 23-9 26-7L46 4C51 8 50 19 45 24Q38 32 31 28L11 17Q8 15 8 12L-4 7Q-9 5-10 0"/>
+    <path d="M-6-1C-6-9 2-13 4-10L10-7Q4-4 4 5L0 3Q-4 1-6-1M9 5Q8-4 15-5Q10 0 9 5" fill="#FFCB54"/>
+    <path d="M13 9C13 0 19-6 24-3L40 6Q33 7 32 20L15 13Q13 12 13 9" fill="#F5613E"/>
+    <path d="M17 3Q20-3 24 0L33 5L31 7ZM36 21Q35 11 44 9Q38 14 36 21" fill="#FFFAED"/>
+  </g>
+</defs>
+<g transform="translate(12 8) scale(.968)" fill="#201E1B" stroke-linecap="round" stroke-linejoin="round">
+<!-- Cast foot and sloping Bakelite housing -->
+<path d="M108 268Q98 261 272 236C367 223 415 237 375 249C343 258 242 276 187 283Q131 289 108 268Z"/>
+<path d="M63 205L53 80Q51 63 65 61L244 30Q258 28 271 35L297 48Q304 51 305 63L313 189L368 215Q374 219 374 227L375 239Q375 246 364 248L179 281Q165 284 153 278L48 226Q42 223 41 212Q40 202 48 202L59 199"/>
+<path d="M60 74Q62 67 69 66L247 35Q255 34 263 37L287 49L108 81Q97 82 93 89L65 77Z" fill="#F5613E"/>
+<path d="M69 70L241 40L84 71Q71 73 69 70" fill="#FFFAED"/>
+<path d="M61 86Q64 82 71 86L84 93Q88 95 89 105L93 189Q91 133 85 100L72 94L73 147L68 102Q67 94 61 86M50 211L124 252L63 222Q47 216 50 211" fill="#FFFAED"/>
+<path d="M65 146L84 155L85 162L66 153ZM66 161L85 170L86 177L67 168ZM67 176L86 185L87 192L68 183Z" fill="#F5613E"/>
+<path d="M68 149L83 157L82 158ZM69 164L84 172L83 173ZM70 179L85 187L84 188Z" fill="#FFFAED"/>
+<!-- Front panel -->
+<g transform="matrix(1 -.17 .066 1 93 85)">
+  <rect width="209" height="145" rx="13"/>
+  <rect x="4" y="4" width="201" height="136" rx="10" fill="#FFFAED"/>
+  <rect x="8" y="8" width="193" height="125" rx="6" fill="none" stroke="#201E1B" stroke-width="1.8"/>
+  <g transform="translate(0 24)">
+   <use href="#lamps" x="23"/><use href="#lamps" x="50"/><use href="#lamps" x="77"/><use href="#lamps" x="104"/><use href="#lamps" x="131"/><use href="#lamps" x="158"/><use href="#lamps" x="185"/>
+   <rect x="43" y="-5" width="14" height="10" rx="3" fill="#F5613E"/>
+   <rect x="124" y="-5" width="14" height="10" rx="3" fill="#F5613E"/>
+  </g>
+  <path d="M9 39H200V42H9Z"/>
+  <use href="#row" y="59"/><use href="#row" y="87"/><use href="#row" y="115"/>
+</g>
+<!-- Bank of keys -->
+<path d="M100 231L310 195L360 221L166 256Q158 258 153 255Z" fill="#F5613E"/>
+<path d="M116 233L309 200L345 219L155 251Z"/>
+<path d="M125 234L307 203L335 217L156 248Z" fill="#FFCB54"/>
+<path d="M161 262L366 226L167 266L168 275Q162 274 161 262" fill="#FFFAED"/>
+<path d="M171 275L367 236L364 242Z" fill="#F5613E"/>
+<g transform="matrix(1 -.17 0 1 127 245)">
+  <use href="#toggle" x="35"/><use href="#toggle" x="59"/><use href="#toggle" x="83"/><use href="#toggle" x="107"/><use href="#toggle" x="131"/><use href="#toggle" x="155"/><use href="#toggle" x="179"/>
+</g>
+<!-- Signal lamp and rays -->
+<g transform="translate(166 59) rotate(-9)">
+  <path d="M-25-4V-10Q-25-15-18-16V-23Q-18-43-1-43Q17-43 17-23V-16Q25-15 25-10V-4C25 5-25 6-25-4Z"/>
+  <path d="M-13-16V-24C-13-43 12-43 12-24V-16Q0-12-13-16" fill="#F5613E"/>
+  <path d="M-10-23Q-10-34-2-34Q-6-30-6-22Z" fill="#FFFAED"/>
+  <path d="M-20-10Q0-5 20-10Q0-1-20-10" fill="#FFFAED"/>
+  <path d="M-26-30L-59-38L-54-49ZM-19-41L-36-53L-26-56ZM26-27L52-39L55-29ZM19-38L28-45L35-41Z"/>
+</g>
+<!-- Patched pair -->
+<path d="M190 179C234 194 190 291 275 284C350 278 352 190 270 145" fill="none" stroke="#201E1B" stroke-width="18"/>
+<path d="M197 181C230 197 194 292 275 284C350 277 352 190 270 145" fill="none" stroke="#F5613E" stroke-width="8"/>
+<path d="M203 189Q215 201 216 222Q212 201 203 189M300 169Q326 195 325 219Q321 191 300 169" fill="#FFFAED"/>
+<use href="#plug" x="149" y="163"/><use href="#plug" x="228" y="122"/>
+<!-- Free line -->
+<ellipse cx="69" cy="191" rx="14" ry="15"/><path d="M70 181Q84 189 74 200L74 196Q79 190 70 181" fill="#FFFAED"/>
+<path d="M64 191C11 182-9 274 47 280C108 286 76 243 58 252C40 261 78 330 175 307C217 298 267 322 342 295C396 275 465 241 413 154" fill="none" stroke="#201E1B" stroke-width="17"/>
+<path d="M24 217Q34 189 61 191Q37 193 24 217M23 252Q28 276 48 275Q24 278 23 252M64 255Q51 258 63 279Q48 259 64 255M70 282C108 318 158 303 178 302Q117 321 70 282M386 268Q456 220 413 164Q444 215 386 268" fill="#FFFAED"/>
+<path d="M329 65L324 45L316 50ZM342 50L351 29L341 28ZM358 55L375 44L369 39Z"/>
+<g transform="translate(413 154) rotate(-127)">
+  <path d="M-18-8L-16-11L-11-11L-10-9L-7-9L-6-12L-2-12L-1-10L5-11Q8-20 16-20H61Q70-20 70-10H99L105-13L117-9Q126-1 117 9L105 13L99 10H70Q70 20 61 20H16Q8 20 5 11L-2 10L-4 12L-7 12L-8 10L-10 10L-11 11L-16 11L-18 8Z"/>
+  <path d="M71-5H98V5H71ZM103-6L108-7Q123-4 113 5L104 7Z" fill="#FFCB54"/>
+  <path d="M83-6V6M91-6V6" stroke="#201E1B" stroke-width="3"/>
+  <path d="M17-15Q23-7 17 15H50Q56 7 51-15Z" fill="#F5613E"/>
+  <path d="M-14 9Q-11 2-15-8Q-9 0-14 9M-5 9Q-2 2-6-8Q0 0-5 9M13-14Q18-3 12 12Q14 0 13-14M57-15Q64 0 57 15Q60 2 57-15M63-14Q69 0 63 14Q66-1 63-14M23 4L49 5L48 10H22ZM106 3L116 1L112 4L106 5Z" fill="#FFFAED"/>
+</g>
+</g></svg>
