@@ -106,7 +106,6 @@ function plate(tool) {
       <div class="plate-title"><h3>${tool.name}</h3>${icon('out')}</div>
       <img src="/art/${tool.slug}.svg" width="640" height="530" alt="${tool.alt}">
       <p>${tool.title}</p>
-      <div class="stamp mono"><span>${tool.number} / ${tools.length}</span><span class="available">Available</span></div>
     </a>
   </li>`
 }
@@ -174,16 +173,16 @@ page('/', 'Better tools for autonomous agents', 'Ten local Unix tools, one share
     <h2>What’s next?</h2>${button('/roadmap/','See the roadmap')}
   </div></aside>`)
 
-for (const tool of [...tools,core]) {
+for (const [i,tool] of [core,...tools].entries()) {
   const isCore = tool === core
-  const next = tools[Number(tool.number) % tools.length || 0]
+  const next = tools[i % tools.length]
   page(isCore ? '/core/' : `/tools/${tool.slug}/`, isCore ? 'Shared core and CLI' : tool.name, tool.description, `
     <div class="product ${tool.slug}">
       <div class="wrap">
         ${breadcrumb('/#tools','Local tools')}
         <div class="product-inner">
           <div>
-            <div class="mono">${isCore ? 'Shared core' : `Tool ${tool.number} / ${tools.length}`} · Available in the private kit</div>
+            <div class="mono">${isCore ? 'Shared core' : 'clankutils'}</div>
             <h1>${tool.name}</h1>
             <p class="tagline">${tool.title}</p>
             <p>${tool.description}</p>
