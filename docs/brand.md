@@ -2,9 +2,9 @@
 
 ![clankutils, Unix tools for AI assistants. Clank strides forward with a wrench and gives a thumbs-up.](../assets/clankutils-banner.png)
 
-`clankutils` is a local-first Unix toolkit for AI assistants. The shared CLI ships `list` and `doctor`. **All ten subtools are available.** Keep the status visible when a card leaves this page. The [roadmap](roadmap.md) defines the scope of each tool.
+`clankutils` is a local-first Unix toolkit for AI assistants. The CLI ships a guide and a catalog of ten optional tools. The [roadmap](roadmap.md) records their original scope. The **AVAILABLE** labels in the original artwork date from the monorepo. Each tool now has its own npm release schedule.
 
-![Ten available tools in catalog order. The top row shows preflight, watch, index, rolodex and board. The bottom row shows media, books, sessions, eval and meter.](../assets/brand/tool-sheet.png)
+![Ten tools in catalog order. The top row shows preflight, watch, index, rolodex and board. The bottom row shows media, books, sessions, eval and meter.](../assets/brand/tool-sheet.png)
 
 ## The workshop
 
@@ -43,7 +43,7 @@ magick assets/brand/tool-sheet.png -resize 1600x -strip -define webp:method=6 -q
 
 Use **Lilita One** for the name and tool titles, **DM Sans** for descriptive copy and **DM Mono Medium** for catalog numbers, status and commands. Use sentence case for descriptions. Set commands exactly as typed. For live text, fall back to system sans and monospace.
 
-The SVGs contain outlines. To change a line, set it locally, outline it and align the first visible stroke to the grid. Update its `aria-label`, the SVG title and description, and the equivalent text in this guide. Keep the copy concrete. Match each status to `clank list --json`. Avoid em dashes, invented flags, performance claims and service promises.
+The SVGs contain outlines. To change a line, set it locally, outline it and align the first visible stroke to the grid. Update its `aria-label`, the SVG title and description, and the equivalent text in this guide. Keep the copy concrete. Use `clank catalog --json` to check names and order. Keep release status out of new artwork. Avoid em dashes, invented flags, performance claims and service promises.
 
 ## The ten machines
 

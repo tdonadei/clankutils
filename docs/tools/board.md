@@ -1,7 +1,7 @@
 # board
 
 Share a checklist, digests and files on one VM. Set the same
-`CLANKUTILS_HOME` for each assistant. Use `clank board` or `clank-board`.
+`CLANKUTILS_HOME` for each assistant. Use `clank install board`, then `clank board`. The standalone package also provides `clank-board`.
 
 ```sh
 clank board checklist add "Review the report"

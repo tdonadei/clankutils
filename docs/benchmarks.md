@@ -1,24 +1,28 @@
 # Offline benchmarks
 
+These historical results measure the old monorepo, which bundled all ten tools into one CLI. The npm installer and separately published tools have not been benchmarked here.
+
 On December 29, 2026, a Codex Cloud VM built an index of 1,000 Markdown files in **140.5 ms** and returned ten search hits in **52.8 ms**. Both times include starting Node. These medians cover the generated files below. See the [two assistants’ field tests](../README.md#field-tested) for results on other inputs.
 
 ## Reproduce the run
 
-Use a Linux checkout with Node.js 24+, npm and FFmpeg with the `libwebp` encoder on `PATH`. From the repository root, run the following.
+Use Linux with Node.js 24+, npm and FFmpeg with the `libwebp` encoder on `PATH`. From a clone of [clankutils](https://github.com/clankutils/clankutils), create a separate worktree at the commit that added the benchmark. Its CLI source matches the measured revision.
 
 ```bash
+git worktree add --detach ../clankutils-bench 9e5e3d4843bd5a26b8ed223742cb183802e7c20b
+cd ../clankutils-bench
 npm ci
 npm run build
 node scripts/bench.ts
 ```
 
-After the build, [the benchmark](../scripts/bench.ts) runs offline. It creates a temporary directory, sets its own `CLANKUTILS_HOME` for every child process and removes the directory on completion. It uses synthetic data and two images already in the repository. The browser check points at a test profile and the watch command only reads the saved list.
+After the build, [the historical benchmark](https://github.com/clankutils/clankutils/blob/9e5e3d4843bd5a26b8ed223742cb183802e7c20b/scripts/bench.ts) runs offline. It creates a temporary directory, sets its own `CLANKUTILS_HOME` for every child process and removes the directory on completion. It uses synthetic data and two images already in the repository. The browser check points at a test profile and the watch command only reads the saved list.
 
 ## Machine
 
 | Component | Measured environment |
 | --- | --- |
-| CLI source | [`ff58761`](https://github.com/tdonadei/clankutils/commit/ff587612c4b4523aecd34fd7fc884d4246b03a32) on `main` |
+| CLI source | [`ff58761`](https://github.com/clankutils/clankutils/commit/ff587612c4b4523aecd34fd7fc884d4246b03a32) on `main` |
 | System | Debian 13.7 (trixie), Linux 6.18.64, x86-64, KVM |
 | CPU | Intel Xeon Platinum 8573C, 5 logical CPUs visible, cgroup quota of 4 CPUs |
 | Memory | 16 GiB cgroup limit |
