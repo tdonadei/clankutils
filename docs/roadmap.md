@@ -1,20 +1,22 @@
 # Roadmap
 
-All ten subtools are **available**. Run `clank list --json` to check the installed catalog. The phases below record the original scope and acceptance criteria. Follow each tool link for current usage.
+The phases below record the original monorepo scope and acceptance criteria. Each tool now has its own repository and npm release schedule. Follow the linked guides for usage.
 
-Shared rules for every PR:
+Run `clank catalog --json` for the offline catalog and `clank list --json` for installed tools. Ask before installing a tool. If its package is still unpublished, skip it and try again later.
+
+## Contributor checklist
 
 - Follow [conventions.md](conventions.md) and [AGENTS.md](../AGENTS.md)
 - Store state under `CLANKUTILS_HOME`
 - Support `--json` with the uniform envelope
-- Add Vitest coverage, then run `npm run typecheck`, `npm test`, and `npm run build`
+- Add Vitest coverage and run `npm run verify`
 - Keep the diff surgical
 
 Inter-bot messaging stays in Switchboard.
 
 ## Phase 1
 
-### 1. [`preflight`](tools/preflight.md) (Available)
+### 1. [`preflight`](tools/preflight.md)
 
 A local checker that scans files before an assistant publishes, posts, or commits.
 
@@ -36,8 +38,7 @@ Checks:
 
 State:
 
-- `$CLANKUTILS_HOME/preflight/last-report.json` (optional cache of the last run)
-- No long-lived database required
+- No stored report or database
 
 Acceptance criteria:
 
@@ -49,7 +50,7 @@ Acceptance criteria:
 - `--json` uses the uniform envelope
 - Clean fixtures exit `0`
 
-### 2. [`watch`](tools/watch.md) (Available)
+### 2. [`watch`](tools/watch.md)
 
 A local SQLite watcher that diffs web pages, JSON endpoints, and RSS feeds.
 
@@ -74,7 +75,7 @@ Acceptance criteria:
 - `--changed-only --json` returns only targets whose hash changed
 - Fetch and parse errors exit `1` and leave prior snapshots intact
 
-### 3. [`index`](tools/index.md) (Available)
+### 3. [`index`](tools/index.md)
 
 Local workspace and PDF full-text search using SQLite FTS5.
 
@@ -100,7 +101,7 @@ Acceptance criteria:
 
 ## Phase 2
 
-### 4. [`rolodex`](tools/rolodex.md) (Available)
+### 4. [`rolodex`](tools/rolodex.md)
 
 A local SQLite notebook for preferences, dietary rules, clothing sizes, gift ideas, and trips.
 
@@ -127,7 +128,7 @@ Acceptance criteria:
 - `query` returns matching people and related notebook fields
 - `--json` list, show, and query payloads are stable and documented in `--help`
 
-### 5. [`board`](tools/board.md) (Available)
+### 5. [`board`](tools/board.md)
 
 Checklists, digests, and artifacts for assistants that share one VM and filesystem.
 
@@ -156,7 +157,7 @@ Acceptance criteria:
 - `status` summarizes open checklist items, latest digest time, and artifact count
 - Concurrent writes succeed under WAL and `busy_timeout`
 
-### 6. [`media`](tools/media.md) (Available)
+### 6. [`media`](tools/media.md)
 
 Deterministic local media transforms for assistant artifacts.
 
@@ -187,7 +188,7 @@ Acceptance criteria:
 
 ## Phase 3
 
-### 7. [`books`](tools/books.md) (Available)
+### 7. [`books`](tools/books.md)
 
 A local finance and receipt warehouse built from bank CSVs, PDF statements, and receipt files.
 
@@ -214,7 +215,7 @@ Acceptance criteria:
 - `report` totals inflows, outflows, and receipt coverage for the requested month
 - No network calls; all parsing stays on the VM
 
-### 8. [`sessions`](tools/sessions.md) (Available)
+### 8. [`sessions`](tools/sessions.md)
 
 A health checker for persistent VM browser profiles, logins, and cookies.
 
@@ -238,7 +239,7 @@ Acceptance criteria:
 - `--json` never prints cookie values or tokens
 - `doctor` summarizes profile count, readable stores, and stale profiles
 
-### 9. [`eval`](tools/eval.md) (Available)
+### 9. [`eval`](tools/eval.md)
 
 A local regression and benchmark harness for skills and scripts against saved fixtures.
 
@@ -262,7 +263,7 @@ Acceptance criteria:
 - `run --all` reports pass, fail, and duration per case
 - `--json` includes case name, ok flag, and `duration_ms`
 
-### 10. [`meter`](tools/meter.md) (Available)
+### 10. [`meter`](tools/meter.md)
 
 Local reports on no-change rates, script failures, and disk and cache use under `/workspace`.
 
@@ -287,7 +288,6 @@ Acceptance criteria:
 
 ## Shared core
 
-- Shared core: JSON envelope, `CLANKUTILS_HOME`, SQLite opener, exit codes, catalog
-- `clank` / `clankutils` with `--help`, `--version`, `list`, and `doctor`
-- Installer for the whole kit and `--only <tool>`
-- CI runs `typecheck`, `test` and `build` on Node 24 with `poppler-utils` for PDF tests
+- [`@clankutils/core`](https://github.com/clankutils/core) provides the tool contract, JSON envelope, state home, SQLite helpers, exit codes and doctor checks.
+- This repository owns the `clank` and `clankutils` commands, offline catalog, [agent guide](../SKILL.md) and [tool management](conventions.md#installation-and-helpers).
+- CI runs `npm ci`, `npm audit --audit-level=high` and `npm run verify` on Node 24.

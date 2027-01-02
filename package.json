@@ -1,36 +1,41 @@
 {
   "name": "clankutils",
   "version": "0.1.0",
-  "description": "Modular local-VM CLI toolkit for AI assistants",
-  "type": "module",
+  "description": "Discover, install and run local CLI tools for AI agents",
   "license": "MIT",
+  "author": "Thomas Donadei",
+  "type": "module",
   "engines": {
     "node": ">=24"
   },
-  "bin": {
-    "clank": "./dist/clank.mjs",
-    "clankutils": "./dist/clank.mjs"
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/clankutils/clankutils.git"
   },
-  "files": [
-    "dist",
-    "assets",
-    "docs",
-    "scripts/install.sh",
-    "AGENTS.md",
-    "SKILL.md",
-    "README.md",
-    "LICENSE"
-  ],
+  "homepage": "https://clankutils.com",
+  "keywords": ["clankutils", "ai-agents", "cli"],
+  "publishConfig": {
+    "access": "public"
+  },
+  "bin": {
+    "clank": "dist/clank.js",
+    "clankutils": "dist/clank.js"
+  },
+  "files": ["dist/clank.js", "dist/catalog.js", "dist/tools.js", "SKILL.md", "README.md", "LICENSE"],
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "pretest": "npm run build",
     "test": "vitest run",
-    "build": "node scripts/build.ts",
-    "verify": "npm run typecheck && npm test && npm run build"
+    "build": "tsc -p tsconfig.build.json",
+    "verify": "npm run typecheck && npm test",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@clankutils/core": "^0.1.0"
   },
   "devDependencies": {
     "@types/node": "^24.10.4",
-    "esbuild": "^0.27.2",
-    "typescript": "^5.9.3",
-    "vitest": "^3.2.4"
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
   }
 }

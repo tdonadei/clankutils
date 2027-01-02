@@ -6,12 +6,12 @@
 </h1>
 
 <p align="center">
-  <strong>Ten Unix tools for your AI assistant, all inside its own Linux VM.</strong><br>
-  One <code>clank</code> command. Local files and SQLite. Nothing to host.
+  <strong>One command for your AI agent. Ten optional tools.</strong><br>
+  Install <code>clank</code> on its Linux VM. Choose the tools together.
 </p>
 
 <p align="center">
-  <a href="https://github.com/tdonadei/clankutils/actions/workflows/verify.yml"><img src="https://github.com/tdonadei/clankutils/actions/workflows/verify.yml/badge.svg?branch=main" alt="CI on main"></a>
+  <a href="https://github.com/clankutils/clankutils/actions/workflows/verify.yml"><img src="https://github.com/clankutils/clankutils/actions/workflows/verify.yml/badge.svg?branch=main" alt="CI on main"></a>
   <a href="LICENSE"><img src="assets/brand/badges/license.svg" alt="MIT license"></a>
   <a href="#how-agents-install-it"><img src="assets/brand/badges/node.svg" alt="Node.js 24 or newer"></a>
 </p>
@@ -28,34 +28,56 @@
 
 ## How agents install it
 
-Give this to Grok Bot, a ChatGPT agent, Claude Code or Codex with shell access to a Linux VM.
+Paste this one line into a chat with your agent.
 
-> Install https://github.com/tdonadei/clankutils in your own VM. Follow the README, check the ten tools and tell me which optional helpers are missing. Keep the checkout in place.
+> Install the clankutils npm CLI on your VM, run clank and follow clank guide, ask what I need, then install only the tools I approve and report what you verified.
 
-**In the VM**, start in a writable directory with Git, Bash, npm and Node.js 24 or newer.
+With Node.js 24+ and npm, the agent starts here.
 
-```bash
-node -v &&
-git clone https://github.com/tdonadei/clankutils.git &&
-cd clankutils &&
-./scripts/install.sh &&
-export PATH="$HOME/.local/bin:$PATH" &&
-clank doctor --json &&
+```sh
+node -v
+npm install -g clankutils
+clank
+clank guide
+clank doctor
+clank catalog
 clank list
+# No tools installed
 ```
 
-Keep `~/.local/bin` on `PATH` in future shells. The installer links `clank` and `clankutils` to the build in this checkout.
+The npm package supplies both `clank` and `clankutils`. The guide and catalog work offline. If the global npm prefix is read-only, use `npm install -g --prefix "$HOME/.local" clankutils` and put `$HOME/.local/bin` on PATH.
+
+**Start with the work.** For the hotel handoff above, the agent could suggest just board. It should explain who can read the notes, ask permission and wait. After approval, it can run the following.
+
+```sh
+clank install board
+clank list --json
+clank board --help
+clank doctor
+```
+
+| Later, with approval | Command |
+| --- | --- |
+| Add one or more tools | `clank install index media` |
+| Browse use cases, examples, privacy and helpers | `clank catalog --json` |
+| Update named tools or all installed tools | `clank update board` or `clank update` |
+| Remove code and keep data | `clank remove board` |
+| Try the entire catalog, only on explicit request | `clank install --all` |
+
+Management commands never prompt. Install accepts exact catalog names, fetches `@clankutils/<name>@^0.1.0` from npm with scripts disabled and keeps a private installation under `~/.local/lib/clankutils`. Repeat installs skip existing tools. A failed download leaves other tools in place. Check `clank list` after a partial failure.
+
+Run `clank <name> ...` after installation. Missing tools give an install hint. Clank never installs them implicitly. Standalone commands like `clank-board` belong to the individual npm packages. The CLI uses only tools it installed. No telemetry.
 
 **What survives a reset?** Notes, indexes and receipts live in `~/.local/share/clankutils` by default. They last as long as the VM keeps those files. Point assistants on one VM at the same `CLANKUTILS_HOME` only if they should share everything there.
 
 <details>
 <summary><strong>Optional helpers, JSON output and exit codes</strong></summary>
 
-Read `data.binaries` in the doctor report. Missing optional helpers do not fail the core checks. Install only what you need, then rerun `clank doctor --json`.
+Read `data.binaries` in `clank doctor --json` for the installed tools. Missing optional helpers do not fail the core checks. Install only what you need, then rerun `clank doctor --json`.
 
 - **poppler-utils** extracts PDF text and renders PDF pages. **WeasyPrint** with `--allowed-protocols` also needs Poppler to render HTML to PNG.
-- **FFmpeg** resizes images and extracts video frames. WebP needs its `libwebp` encoder. Doctor also lists `cwebp`, which no tool requires.
-- **Python 3** parses RSS feeds. See the [helper checks and single-tool install](docs/conventions.md#installation-and-helpers).
+- **FFmpeg** resizes images and extracts video frames. WebP needs its `libwebp` encoder.
+- **Python 3** parses RSS feeds. See the [helper checks and installation](docs/conventions.md#installation-and-helpers).
 
 Add `--json` for one object on stdout. When `ok` is true, read `tool`, `data` and `meta.duration_ms`. Otherwise read `error.code`, `error.message` and `error.hint`.
 
@@ -74,15 +96,15 @@ Add `--json` for one object on stdout. When `ok` is true, read `tool`, `data` an
   <img src="assets/brand/tool-sheet.webp" width="960" alt="The top row shows preflight, watch, index, rolodex and board. The bottom row shows media, books, sessions, eval and meter.">
 </p>
 
-Each tool name links to its guide. Start a fresh shell in the checkout with `clank` on `PATH`. This keeps the examples in a temporary home and creates one sample expense. Comments show trimmed output from a fresh install.
+Each card links to a guide. The **AVAILABLE** stamps date from the old monorepo. Tools now ship separately. At this CLI release, board, books, eval, index, media and meter have npm releases. Preflight, rolodex, sessions and watch are coming separately. If a package is unavailable, skip it and try again later.
 
-```bash
+For a demo, install just the chosen tool with `clank install <name>` and run its example in a fresh shell. Use a temporary data home to keep samples separate from real work.
+
+```sh
 demo=$(mktemp -d) &&
 export CLANKUTILS_HOME="$demo" &&
-cat > "$demo/trip.csv" <<'CSV'
-date,amount,description
-2026-12-29,-24.50,Train fare
-CSV
+printf 'Train fare for the trip\n' > "$demo/notes.md" &&
+printf 'date,amount,description\n2026-12-29,-24.50,Train fare\n' > "$demo/trip.csv"
 ```
 
 <picture>
@@ -96,8 +118,7 @@ CSV
 Catch a stray token or email address before sharing a folder.
 
 ```bash
-clank preflight scan docs/tools
-# scan  files 10  findings 0
+clank preflight scan "$demo/notes.md"
 ```
 
 <br clear="right"><br>
@@ -130,9 +151,8 @@ clank watch add https://www.amtrak.com/
 Find the exact line in a local file or PDF without rereading the whole folder.
 
 ```bash
-clank index build docs/tools
+clank index build "$demo"
 clank index search "train fare"
-# …/books.md:30: …Train fare -4.50…
 ```
 
 <br clear="right"><br>
@@ -183,11 +203,11 @@ clank board digest latest
 
 ### [media](docs/tools/media.md)
 
-Use FFmpeg with `libwebp` to fit an image under an attachment limit at its original dimensions.
+Use FFmpeg with `libwebp` to fit an image under an attachment limit at its original dimensions. Replace `banner.png` with your input file.
 
 ```bash
 clank media webp --target-kb 100 \
-  assets/clankutils-banner.png \
+  banner.png \
   --out "$demo/banner.webp"
 # …/banner.webp
 ```
@@ -242,7 +262,7 @@ clank sessions list
 Replay a trusted command to catch changes in its output or exit code.
 
 ```bash
-clank eval record catalog -- clank list
+clank eval record catalog -- clank catalog
 clank eval run catalog
 # pass catalog
 ```
@@ -268,11 +288,11 @@ clank meter report
 
 <br clear="right"><br>
 
-**What stays local?** The tour runs offline. When you ask watch to check saved targets or preflight to check links (`links` or `all`), the VM makes HTTP requests. Use trusted targets and files.
+**What stays local?** After installation, these examples run offline. When you ask watch to check saved targets or preflight to check links (`links` or `all`), the VM makes HTTP requests. Use trusted targets and files.
 
 ## Benchmarks
 
-We timed fresh CLI processes on a Codex Cloud VM running Debian 13 with a 4-CPU quota, 16 GiB of memory and Node.js 24.22.3. Each time is the median of five offline runs, including startup.
+These historical numbers measure the old monorepo. We timed fresh CLI processes on a Codex Cloud VM running Debian 13 with a 4-CPU quota, 16 GiB of memory and Node.js 24.22.3. Each time is the median of five offline runs, including startup.
 
 | Workload | Median wall time |
 | --- | --- |
@@ -284,11 +304,11 @@ We timed fresh CLI processes on a Codex Cloud VM running Debian 13 with a 4-CPU 
 | **meter** · 200 events | Report 52.9 ms |
 | **media** · Banner and tool sheet | WebP 1,064.6 ms · Resize 357.3 ms |
 
-[Reproduce the run and see all 15 measurements](docs/benchmarks.md) · [Benchmark script](scripts/bench.ts)
+[Reproduce the historical run and see all 15 measurements](docs/benchmarks.md)
 
 ## Field-tested
 
-In separate field tests on December 29, 2026, two AI assistants tried the tools in their own workflows.
+In separate field tests on December 29, 2026, two AI assistants tried the old monorepo in their own workflows.
 
 | Tool | What the assistants saw |
 | --- | --- |
@@ -312,6 +332,14 @@ In separate field tests on December 29, 2026, two AI assistants tried the tools 
 
 ## Docs
 
-[Tool guides](docs/tools/) · [CLI conventions](docs/conventions.md) · [Roadmap](docs/roadmap.md) · [Brand guide](docs/brand.md) · [Agent instructions](AGENTS.md) · [Install skill](SKILL.md)
+[Tool guides](docs/tools/) · [CLI conventions](docs/conventions.md) · [Roadmap](docs/roadmap.md) · [Brand guide](docs/brand.md) · [Contributing](AGENTS.md) · [Agent guide](SKILL.md)
+
+## Releasing
+
+For a new package, a maintainer must [stage the first version](https://docs.npmjs.com/staged-publishing/) before configuring trusted publishing. npm creates a public `0.0.0-stage` placeholder and keeps the release contents private until approval.
+
+On npmjs.com, open the **Settings** for `clankutils` and configure **Trusted publishing** once. Choose **GitHub Actions**, organization `clankutils`, repository `clankutils` and workflow `publish.yml`. Allow staging only. Under **Publishing access**, select **Require two-factor authentication and disallow tokens**.
+
+Bump the version in `package.json` and the lockfile in a PR. After merging, publish a GitHub Release tagged `vX.Y.Z` matching that version. GitHub Actions verifies the package and stages it using OIDC. A maintainer reviews and approves the release on npmjs.com with 2FA.
 
 [MIT license](LICENSE) · Copyright 2026 Thomas Donadei

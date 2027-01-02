@@ -1,305 +1,220 @@
-import { spawn } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import * as esbuild from 'esbuild';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { invokedAs, main } from '../bin/clank';
-import { TOOLS } from '../packages/core/index';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { beforeEach, expect, it } from 'vitest';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const LARGE_JSON_BYTES = 512 * 1024;
+const cli = join(import.meta.dirname, '../dist/clank.js');
+const npm = fs.readFileSync(join(import.meta.dirname, 'fixtures/npm.cjs'));
+let home: string;
+let data: string;
 
-const firstPlannedTool = TOOLS.find((tool) => tool.status === 'planned');
-
-const temps: string[] = [];
-const previousHome = process.env.CLANKUTILS_HOME;
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-  if (previousHome === undefined) {
-    delete process.env.CLANKUTILS_HOME;
-  } else {
-    process.env.CLANKUTILS_HOME = previousHome;
-  }
-  for (const dir of temps.splice(0)) {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+beforeEach(() => {
+  home = fs.mkdtempSync(join(fs.realpathSync(tmpdir()), 'clank test-'));
+  data = join(home, 'records');
+  fs.symlinkSync(process.execPath, join(home, 'node'));
+  fs.writeFileSync(join(home, 'npm'), npm, { mode: 0o700 });
+  fs.writeFileSync(join(home, 'version'), '0.1.0');
+  return () => fs.rmSync(home, { recursive: true, force: true });
 });
 
-function tempHome(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clank-home-'));
-  temps.push(dir);
-  process.env.CLANKUTILS_HOME = dir;
-  return dir;
+function run(args: string[], status = 0) {
+  const result = spawnSync(process.execPath, [cli, ...args], {
+    cwd: home, encoding: 'utf8',
+    env: { HOME: home, CLANKUTILS_HOME: data, PATH: home },
+  });
+  expect(result.status, result.stderr || result.stdout).toBe(status);
+  return result;
 }
 
-function fakePath(scripts: Record<string, string>): string {
-  const dir = tempHome();
-  vi.stubEnv('PATH', dir);
-  for (const [name, script] of Object.entries(scripts)) {
-    fs.writeFileSync(path.join(dir, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+function json(args: string[], status = 0) {
+  const { stdout } = run(args.includes('--json') ? args : [...args, '--json'], status);
+  const result = JSON.parse(stdout);
+  expect(result.ok).toBe(status === 0 || status === 3);
+  return result;
+}
+
+function calls() {
+  return fs.readFileSync(join(home, 'calls'), 'utf8').trim().split('\n');
+}
+
+it('installs once per tool, updates selected or installed tools, and removes only the code', () => {
+  json(['install', 'board', 'books']);
+  run(['install', 'board', 'books']);
+  expect(calls()).toHaveLength(2);
+  expect(json(['catalog']).data.tools).toContainEqual(
+    expect.objectContaining({ name: 'board', installed: true, version: '0.1.0' }),
+  );
+  fs.writeFileSync(join(home, 'version'), '0.1.1');
+  json(['update', 'board']);
+  expect(json(['list']).data.tools).toEqual(expect.arrayContaining([
+    expect.objectContaining({ name: 'board', version: '0.1.1' }),
+    expect.objectContaining({ name: 'books', version: '0.1.0' }),
+  ]));
+  json(['update']);
+  expect(calls()).toHaveLength(5);
+  expect(json(['list']).data.tools).toContainEqual(expect.objectContaining({ name: 'books', version: '0.1.1' }));
+
+  fs.mkdirSync(join(data, 'board'), { recursive: true });
+  const db = join(data, 'board/board.db');
+  fs.writeFileSync(db, 'keep me');
+  json(['remove', 'board']);
+  run(['remove', 'board']);
+  expect(fs.readFileSync(db, 'utf8')).toBe('keep me');
+  expect(json(['list']).data.tools).toMatchObject([{ name: 'books' }]);
+  expect(run(['board', '--help'], 2).stderr).toContain('clank install board');
+});
+
+it('preserves tool arguments, home, JSON envelope and exit status', () => {
+  run(['install', 'board']);
+  expect(run(['board', '--help']).stdout).toBe('tool output');
+  expect(json(['--json', 'board', '--help'])).toMatchObject({
+    tool: 'board', data: { args: ['--json', '--help'], home: data }, meta: { duration_ms: expect.any(Number) },
+  });
+  expect(json(['board', 'check', '--json', '--', '-literal'], 3).data.args)
+    .toEqual(['check', '--json', '--', '-literal']);
+});
+
+it('reports missing helpers only for installed tools with an installation hint', () => {
+  run(['install', 'books']);
+  const { binaries } = json(['doctor']).data;
+  expect(Object.keys(binaries)).toEqual(['pdftotext']);
+  expect(binaries.pdftotext).toMatchObject({ ok: false, detail: expect.stringContaining('poppler-utils') });
+});
+
+it('keeps successful installs across npm E404 and ETARGET, including explicit --all', () => {
+  expect(json(['install', 'preflight', 'board'], 1).error.message).toMatch(/preflight.*unavailable/i);
+  expect(json(['list']).data.tools).toMatchObject([{ name: 'board' }]);
+  expect(json(['install', '--all'], 1).error.message).toMatch(/watch.*unavailable/i);
+  expect(json(['list']).data.tools).toHaveLength(8);
+  expect(calls()).toHaveLength(11);
+});
+
+it('refuses an incompatible update and leaves the previous version usable', () => {
+  run(['install', 'board']);
+  fs.writeFileSync(join(home, 'version'), '0.2.0');
+  json(['update', 'board'], 1);
+  expect(json(['list']).data.tools).toMatchObject([{ name: 'board', version: '0.1.0' }]);
+  expect(run(['board', '--help']).stdout).toBe('tool output');
+});
+
+it('rejects the entire batch before invoking npm for non-catalog names or specs', () => {
+  for (const name of ['other', '../board', '@clankutils/board', 'board@latest', '--global', 'board;echo', '__proto__']) {
+    json(['install', 'board', name], 2);
   }
-  return dir;
-}
+  expect(fs.existsSync(join(home, 'calls'))).toBe(false);
+});
 
-async function run(args: string[], bin = 'clank') {
-  tempHome();
-  let stdout = '';
-  let stderr = '';
-  const status = await main(
-    args,
-    {
-      stdout: (text) => {
-        stdout += text;
-      },
-      stderr: (text) => {
-        stderr += text;
-      },
-    },
-    bin,
+it('ignores packages in the current directory and never installs on dispatch', () => {
+  const dir = join(home, 'node_modules/@clankutils/board');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: '@clankutils/board', version: '0.1.0' }));
+  fs.writeFileSync(join(dir, 'index.js'), 'process.exit(99)');
+  expect(json(['board', 'status'], 2).error).toMatchObject({
+    code: 'not_installed', hint: expect.stringContaining('clank install board'),
+  });
+  expect(fs.existsSync(join(home, 'calls'))).toBe(false);
+});
+
+it('points a fresh agent to the packaged guide and works without any installs', () => {
+  const help = run([]).stdout;
+  expect(help).toContain('clank guide');
+  expect(help).toContain('approval');
+  expect(run(['--help']).stdout).toBe(help);
+  expect(run(['--version']).stdout.trim()).toBe('0.1.0');
+  const guide = fs.readFileSync(join(import.meta.dirname, '../SKILL.md'), 'utf8');
+  expect(run(['guide']).stdout).toBe(guide);
+  expect(json(['guide']).data.guide).toBe(guide);
+  expect(json(['list']).data.tools).toEqual([]);
+  expect(json(['doctor']).data).toMatchObject({ ok: true, tools: [], binaries: {}, home: { path: data } });
+  expect(json(['update']).data.results).toEqual([]);
+  expect(fs.existsSync(join(home, 'calls'))).toBe(false);
+});
+
+it('shows the same complete offline catalog in text and JSON', () => {
+  const text = run(['catalog']).stdout;
+  const { tool, data: { tools }, meta } = json(['catalog']);
+  expect(tool).toBe('catalog');
+  expect(meta.duration_ms).toEqual(expect.any(Number));
+  expect(tools.map((t: { name: string }) => t.name)).toEqual(
+    'preflight watch index rolodex board media books sessions eval meter'.split(' '),
   );
-  return { status, stdout, stderr };
-}
-
-async function buildFixture(): Promise<string> {
-  const outfile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'clank-flush-')), 'large-json-exit.mjs');
-  temps.push(path.dirname(outfile));
-  await esbuild.build({
-    absWorkingDir: root,
-    entryPoints: ['tests/fixtures/large-json-exit.ts'],
-    outfile,
-    bundle: true,
-    platform: 'node',
-    format: 'esm',
-    target: 'node24',
-    logLevel: 'silent',
-  });
-  return outfile;
-}
-
-function collect(stream: NodeJS.ReadableStream): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    stream.on('data', (chunk) => {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-    });
-    stream.on('error', reject);
-    stream.on('end', () => {
-      resolve(Buffer.concat(chunks).toString('utf8'));
-    });
-  });
-}
-
-async function spawnCli(
-  script: string,
-  env: NodeJS.ProcessEnv,
-): Promise<{ status: number | null; stdout: string; stderr: string }> {
-  const child = spawn(process.execPath, [script], {
-    cwd: root,
-    env,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  // Delay the reader so a pipe fills. Node's default drain can otherwise
-  // hide truncation when process.exit drops buffered writes.
-  const reader = spawn(
-    process.execPath,
-    ['-e', 'setTimeout(() => { process.stdin.pipe(process.stdout); }, 200);'],
-    { stdio: ['pipe', 'pipe', 'inherit'] },
-  );
-  child.stdout.pipe(reader.stdin);
-  const stdoutPromise = collect(reader.stdout);
-  const stderrPromise = collect(child.stderr);
-  const status = await new Promise<number | null>((resolve, reject) => {
-    child.on('error', reject);
-    child.on('close', resolve);
-  });
-  await new Promise<number | null>((resolve, reject) => {
-    reader.on('error', reject);
-    reader.on('close', resolve);
-  });
-  return {
-    status,
-    stdout: await stdoutPromise,
-    stderr: await stderrPromise,
-  };
-}
-
-describe('clank CLI', () => {
-  it('prints help for --help', async () => {
-    const result = await run(['--help']);
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain('clank');
-    expect(result.stdout).toContain('clankutils');
-    expect(result.stdout).toContain('list');
-    expect(result.stdout).toContain('doctor');
-    expect(result.stdout).toContain('CLANKUTILS_HOME');
-    for (const tool of TOOLS) {
-      expect(result.stdout).toContain(tool.name);
-      expect(result.stdout).toContain(tool.status);
+  for (const item of tools) {
+    expect(item).toMatchObject({ package: '@clankutils/' + item.name, installed: false, version: null });
+    expect(item.examples.length).toBeGreaterThanOrEqual(2);
+    for (const field of ['summary', 'useWhen', 'skipWhen', 'data', 'privacy', 'package']) {
+      expect(item[field]).toBeTruthy();
+      expect(text).toContain(item[field]);
     }
-  });
-
-  it('prints help for clankutils --help', async () => {
-    const result = await run(['--help'], 'clankutils');
-    expect(result.status).toBe(0);
-    expect(result.stdout.startsWith('clankutils ')).toBe(true);
-  });
-
-  it('prints the version', async () => {
-    const result = await run(['--version']);
-    expect(result.status).toBe(0);
-    expect(result.stdout.trim()).toBe('0.1.0');
-  });
-
-  it('lists tools as JSON', async () => {
-    const result = await run(['list', '--json']);
-    expect(result.status).toBe(0);
-    const payload = JSON.parse(result.stdout) as {
-      ok: boolean;
-      tool: string;
-      data: { tools: Array<{ name: string; status: string }> };
-      meta: { duration_ms: number };
-    };
-    expect(payload.ok).toBe(true);
-    expect(payload.tool).toBe('list');
-    expect(payload.data.tools).toEqual(TOOLS);
-    expect(payload.data.tools.every((tool) => tool.status === 'planned' || tool.status === 'available')).toBe(
-      true,
-    );
-    expect(typeof payload.meta.duration_ms).toBe('number');
-  });
-
-  it('reports missing helpers and affected tools without failing doctor', async () => {
-    fakePath({});
-    const result = await run(['doctor', '--json']);
-    expect(result.status).toBe(0);
-    const payload = JSON.parse(result.stdout) as {
-      ok: boolean;
-      tool: string;
-      data: {
-        ok: boolean;
-        node: { ok: boolean };
-        sqlite: { ok: boolean };
-        home: { ok: boolean; path: string };
-        binaries: Record<string, { required: boolean }>;
-      };
-      meta: { duration_ms: number };
-    };
-    expect(payload.ok).toBe(true);
-    expect(payload.tool).toBe('doctor');
-    expect(payload.data.ok).toBe(true);
-    expect(payload.data.node.ok).toBe(true);
-    expect(payload.data.sqlite.ok).toBe(true);
-    expect(payload.data.home.ok).toBe(true);
-    expect(payload.data.home.path).toBe(process.env.CLANKUTILS_HOME);
-    const missing = { ok: false, required: false, path: null, reason: 'missing' };
-    expect(payload.data.binaries).toMatchObject({
-      pdftotext: { ...missing, tools: ['index', 'books'], detail: expect.stringContaining('poppler-utils') },
-      pdftoppm: { ...missing, tools: ['media'], detail: expect.stringContaining('html-png') },
-      cwebp: { ...missing, tools: [], detail: expect.stringContaining('libwebp') },
-      ffmpeg: { ...missing, tools: ['media'], detail: expect.stringContaining('libwebp') },
-      weasyprint: { ...missing, tools: ['media'], detail: expect.stringContaining('--allowed-protocols') },
-      python3: { ...missing, tools: ['watch'], detail: expect.stringContaining('RSS') },
-    });
-  });
-
-  it('recognizes WebP without cwebp and checks WeasyPrint protocol support', async () => {
-    const dir = fakePath({
-      pdftotext: 'exit 0',
-      pdftoppm: 'exit 0',
-      python3: 'exit 0',
-      ffmpeg: '[ "$*" = "-hide_banner -encoders" ] && echo " V....D libwebp WebP image"',
-      weasyprint: '[ "$*" = "--help" ] && echo "  --allowed-protocols PROTOCOLS"',
-    });
-    const result = await run(['doctor', '--json']);
-    expect(result.status).toBe(0);
-    const { binaries } = JSON.parse(result.stdout).data;
-    for (const name of ['pdftotext', 'pdftoppm', 'python3', 'ffmpeg', 'weasyprint']) {
-      expect(binaries[name]).toMatchObject({ ok: true, reason: 'found', path: path.join(dir, name) });
+    for (const command of item.examples) {
+      expect(command.startsWith('clank ' + item.name + ' ')).toBe(true);
+      expect(text).toContain(command);
     }
-    expect(binaries.cwebp.ok).toBe(false);
-    expect(binaries.ffmpeg.capability).toMatchObject({ name: 'libwebp', ok: true });
-    expect(binaries.weasyprint.capability).toMatchObject({ name: '--allowed-protocols', ok: true });
+    for (const helper of item.helpers) expect(text).toContain(helper);
+  }
+  expect(fs.existsSync(join(home, 'calls'))).toBe(false);
+});
+
+it('rejects misplaced --all, missing arguments, unknown commands and implicit installs on update', () => {
+  for (const args of [['install'], ['remove'], ['install', '--all', 'board'], ['remove', '--all'], ['unknown']]) {
+    expect(json(args, 2).error.code).toBe('usage');
+  }
+  expect(json(['update', 'board'], 1).error.message).toContain('clank install board');
+  expect(fs.existsSync(join(home, 'calls'))).toBe(false);
+});
+
+it('ignores damaged installs and refuses to import an entry outside its package', () => {
+  run(['install', 'board', 'index']);
+  const prefix = JSON.parse(calls()[0]!) as string[];
+  const entry = join(prefix[prefix.indexOf('--prefix') + 1]!, 'node_modules/@clankutils/board/dist/index.js');
+  const external = join(home, 'external.js');
+  fs.writeFileSync(external, 'process.exit(99)');
+  fs.unlinkSync(entry);
+  fs.symlinkSync(external, entry);
+  expect(json(['board', '--help'], 2).error.code).toBe('not_installed');
+  expect(json(['list']).data.tools).toMatchObject([{ name: 'index' }]);
+  expect(json(['catalog']).data.tools).toHaveLength(10);
+  run(['remove', 'board']);
+  expect(fs.existsSync(external)).toBe(true);
+  run(['install', 'board']);
+  expect(run(['board', '--help']).stdout).toBe('tool output');
+});
+
+it('does not run media probes for a text index', () => {
+  const marker = join(home, 'probe');
+  for (const name of ['ffmpeg', 'weasyprint', 'pdftotext']) {
+    fs.writeFileSync(join(home, name), '#!/bin/sh\necho called > "$HOME/probe"\n', { mode: 0o700 });
+  }
+  run(['install', 'index']);
+  const { binaries } = json(['doctor']).data;
+  expect(binaries.pdftotext).toMatchObject({ ok: true, tools: ['index'], path: join(home, 'pdftotext') });
+  expect(fs.existsSync(marker)).toBe(false);
+  run(['install', 'media']);
+  expect(json(['doctor']).data.binaries.ffmpeg.capability.ok).toBe(false);
+  expect(fs.existsSync(marker)).toBe(true);
+});
+
+it('never resolves an unregistered package even inside the tool store', () => {
+  const dir = join(home, '.local/lib/clankutils/board-abc123/node_modules/@clankutils/board');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(join(dir, 'package.json'), JSON.stringify({
+    name: '@clankutils/board', version: '0.1.0', type: 'module', main: './index.js',
+  }));
+  fs.writeFileSync(join(dir, 'index.js'), 'process.exit(99)');
+  expect(json(['board', 'status'], 2).error.code).toBe('not_installed');
+  expect(json(['list']).data.tools).toEqual([]);
+});
+
+it('returns the required doctor checks even if the data home is unwritable', () => {
+  fs.writeFileSync(data, 'a file instead of a directory');
+  const { stdout } = run(['doctor', '--json'], 3);
+  expect(JSON.parse(stdout)).toMatchObject({
+    ok: false, error: { code: 'check_failed' }, data: { home: { ok: false, path: data } },
   });
+});
 
-  it('distinguishes missing features from a failed probe and keeps doctor usable', async () => {
-    fakePath({
-      ffmpeg: 'echo " V....D libwebp_anim libwebp WebP image"',
-      weasyprint: 'echo "unsupported"',
-    });
-    const result = await run(['doctor', '--json']);
-    expect(result.status).toBe(0);
-    const { binaries } = JSON.parse(result.stdout).data;
-    for (const name of ['ffmpeg', 'weasyprint']) {
-      expect(binaries[name]).toMatchObject({ ok: true, capability: { ok: false, reason: 'missing' } });
-    }
-    fakePath({ ffmpeg: 'echo " V....D libwebp WebP image"\nexit 1' });
-    const failed = await run(['doctor', '--json']);
-    expect(failed.status).toBe(0);
-    expect(JSON.parse(failed.stdout).data.binaries.ffmpeg.capability).toMatchObject({ ok: false, reason: 'probe_failed' });
-  });
-
-  it('rejects unknown commands with exit 2', async () => {
-    const result = await run(['nope']);
-    expect(result.status).toBe(2);
-    expect(result.stderr).toContain('unknown command: nope');
-  });
-
-  it.skipIf(!firstPlannedTool)(
-    'dispatches a planned stub with exit 2 and a JSON failure envelope',
-    async () => {
-      const tool = firstPlannedTool!;
-      const result = await run([tool.name, '--json']);
-      expect(result.status).toBe(2);
-      const payload = JSON.parse(result.stdout) as {
-        ok: boolean;
-        error: { code: string; message: string; hint: string };
-      };
-      expect(payload.ok).toBe(false);
-      expect(payload.error.code).toBe('not_available');
-      expect(payload.error.message).toContain('planned');
-      expect(payload.error.message).toContain(tool.name);
-      expect(payload.error.hint.length).toBeGreaterThan(0);
-    },
-  );
-
-  it.skipIf(!firstPlannedTool)('delegates clank <tool> --help to the tool', async () => {
-    const tool = firstPlannedTool!;
-    const result = await run([tool.name, '--help']);
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain(tool.name);
-    expect(result.stdout).toContain(`Status: ${tool.status}`);
-  });
-
-  it.skipIf(!firstPlannedTool)('dispatches when invoked as clank-<tool>', async () => {
-    const tool = firstPlannedTool!;
-    expect(invokedAs(`/tmp/clank-${tool.name}`)).toBe(`clank-${tool.name}`);
-    const result = await run(['--json'], `clank-${tool.name}`);
-    expect(result.status).toBe(2);
-    const payload = JSON.parse(result.stdout) as {
-      ok: boolean;
-      error: { code: string; message: string; hint: string };
-    };
-    expect(payload.ok).toBe(false);
-    expect(payload.error.code).toBe('not_available');
-    expect(payload.error.message).toContain(tool.name);
-  });
-
-  it('flushes piped JSON larger than 64 KiB and keeps the exit code', async () => {
-    const script = await buildFixture();
-    const result = await spawnCli(script, process.env);
-    expect(result.status).toBe(0);
-    expect(result.stderr).toBe('');
-    expect(Buffer.byteLength(result.stdout, 'utf8')).toBeGreaterThan(64 * 1024);
-    const payload = JSON.parse(result.stdout) as {
-      ok: boolean;
-      tool: string;
-      data: { pad: string };
-    };
-    expect(payload.ok).toBe(true);
-    expect(payload.tool).toBe('flush');
-    expect(payload.data.pad).toHaveLength(LARGE_JSON_BYTES);
-  }, 10_000);
+it('explains how to recover when npm is missing', () => {
+  fs.unlinkSync(join(home, 'npm'));
+  expect(json(['install', 'board'], 1).error.message).toContain('Install npm and check PATH');
+  expect(json(['list']).data.tools).toEqual([]);
 });

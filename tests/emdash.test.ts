@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 const EM_DASH = '\u2014';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const skipDirs = new Set(['.git', 'node_modules', 'dist', 'coverage']);
-const textExt = new Set(['.md', '.ts', '.js', '.mjs', '.json', '.yml', '.yaml', '.sh', '.txt']);
+const textExt = new Set(['.md', '.ts', '.js', '.mjs', '.cjs', '.json', '.yml', '.yaml', '.sh', '.txt']);
 const textNames = new Set(['LICENSE', '.gitignore']);
 
 function walk(dir: string, files: string[]): void {

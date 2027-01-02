@@ -10,7 +10,7 @@ clank meter report --json
 clank meter disk
 ```
 
-Use `clank-meter` for the same commands. Add `--json` to any command for the
+The standalone package also provides `clank-meter`. Add `--json` to any command for the
 [standard envelope](../conventions.md#json-envelope).
 
 - `record` appends one event and returns `name`, `status` and UTC `recorded_at`.

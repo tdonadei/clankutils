@@ -4,35 +4,30 @@ Shared CLI, state, and output rules for every `clankutils` command.
 
 ## Names
 
-The toolkit binary has two aliases:
+The `clankutils` npm package provides two names for the same CLI, `clank` and `clankutils`. A new installation includes the guide and offline catalog. Tools are opt-in.
 
-- `clank`
-- `clankutils`
-
-Both point at the same ESM bundle. Help text accepts either name, so `$ clankutils --help` on the banner matches a real command.
-
-When a subtool ships, install a standalone symlink:
-
-- `clank-preflight`
-- `clank-watch`
-- `clank-index`
-- `clank-rolodex`
-- `clank-board`
-- `clank-media`
-- `clank-books`
-- `clank-sessions`
-- `clank-eval`
-- `clank-meter`
-
-Each symlink runs the same dispatcher with the tool name preselected. `clank <tool> ...` remains valid.
-
-The dispatcher loads tools from `packages/registry.ts`. Each tool lives in `packages/<tool>/index.ts` and exports `tool`. `clank <tool> --help` and `clank-<tool> --help` go to that module. A planned stub exits `2` with JSON error code `not_available`.
+Run an installed tool with `clank <tool> ...`. The dispatcher passes arguments and the core context to the package's `ToolModule`. A missing catalog tool exits `2` with `not_installed` and an exact install command. Standalone commands such as `clank-board` belong to separate npm packages. Installing a tool through `clank` creates no links on `PATH`.
 
 ## Installation and helpers
 
-The [installer](../scripts/install.sh) runs `npm ci` and `npm run build`, then links the bundle into `~/.local/bin`. Keep the checkout in place and add that directory to your shell's `PATH`. To link just one standalone tool alongside `clank` and `clankutils`, use `./scripts/install.sh --only preflight`. The shared bundle still includes all ten tools.
+On a VM with Node.js 24+ and npm, start with the [agent guide](../SKILL.md).
 
-Run `clank doctor --json` to check Node 24+, SQLite and the state directory. Optional helpers appear in `data.binaries` with a path, reason and list of tools. Missing helpers do not fail the core checks. For FFmpeg and WeasyPrint, also check `capability.ok` on the corresponding entry.
+```sh
+npm install -g clankutils
+clank
+clank guide
+clank doctor --json
+clank catalog --json
+clank list --json
+```
+
+`catalog` describes all ten tools and reports their local versions offline. `list` shows only installed tools. A catalog entry may still be awaiting publication on npm.
+
+Ask the user which tools to install. Use only names from the catalog. For example, after approval, run `clank install board`, then `clank board --help` and `clank doctor`. Separate multiple names with spaces. Reserve `clank install --all` for an explicit request for every tool.
+
+Clank manages tool code under `~/.local/lib/clankutils`. Use `clank update board` for one tool or `clank update` for all installed tools. `clank remove board` keeps the data in `CLANKUTILS_HOME`.
+
+`clank doctor --json` checks Node, SQLite and the state directory. Only helpers for installed tools appear in `data.binaries`. Each entry includes a path, reason and installation hint when missing. Optional helpers do not fail the core checks. For FFmpeg and WeasyPrint, also check `capability.ok` on the corresponding entry.
 
 | Task | Helper on `PATH` |
 | --- | --- |
@@ -42,8 +37,6 @@ Run `clank doctor --json` to check Node 24+, SQLite and the state directory. Opt
 | Resize images, make contact sheets or extract keyframes | FFmpeg |
 | Encode WebP | FFmpeg with the `libwebp` encoder |
 | Check RSS feeds | Python 3 |
-
-Doctor also reports `cwebp`. No tool requires it.
 
 ## JSON envelope
 
@@ -55,7 +48,7 @@ Success:
 {
   "ok": true,
   "tool": "list",
-  "data": {},
+  "data": { "tools": [] },
   "meta": { "duration_ms": 4 }
 }
 ```
@@ -89,20 +82,22 @@ Rules:
 - Override with the environment variable
 - Subtools store SQLite files and caches under this directory
 
-Suggested layout:
+Each tool keeps its own files under the resolved home.
 
 ```text
 $CLANKUTILS_HOME/
-  preflight/
   watch/watch.db
   index/index.db
   rolodex/rolodex.db
   board/board.db
+  board/artifacts/
   books/books.db
-  sessions/
-  eval/
+  books/sources/
+  sessions/last-check.json
+  eval/fixtures/
+  eval/eval.db
   meter/meter.db
-  cache/
+  cache/media/
 ```
 
 Point assistants on one VM at the same directory only when they should share all its contents. These include indexed document text, imported statements, watch snapshots and saved command output.
@@ -146,8 +141,7 @@ Until that command ships, `clank mcp` is reserved.
 clank --help
 clank --version
 clankutils --help
-clank list --json
-clank doctor --json
+clank board --help  # after installing board
 ```
 
 Unknown commands and flags exit `2`.
